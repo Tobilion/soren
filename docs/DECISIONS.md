@@ -69,4 +69,15 @@
 - Full Network diagnostics, 3D Home cards row (5H), Local AI Settings page (`phase={5}`), & Console Stage B Electron IPC -> Phase 5 & Stage B.
 - Live OS-level IME composition (`compositionstart`/`compositionend`) in WebKit/Windows CJK input method editors (`NOT RUN` in headless Chromium).
 
+## Phase 6.0 — Intake & audit findings (added during Soren Stage B)
+
+- **Soren repo state at intake:** not a git repo (`git init` now, baseline commit `f3147f9`). LFS-style CRLF warnings appear when committing old files — normal on this machine.
+- **Lockfile sync (Phase 6.0):** `npm ci` initially failed with EUSAGE — `package-lock.json` missing `@tailwindcss/oxide-*` platform entries. `npm install` (npm 12.0.2) synced the lockfile (+727/−56 in package-lock.json); `npm ci --dry-run` now passes ("up to date in 2s"). Lockfile changes were kept for the baseline commit.
+- **Baseline checks at intake (RAN):** `npm run lint` → passed (tsc + eslint + boundaries). `npm test` → 21/22 files passed; 1 failure: `src/modules/network/__tests__/network.test.ts:246` ("supports a 20-line NetworkService stub swap via setServices with zero UI changes") — **Test timed out in 5000ms (9229ms)** on this machine. Not a logic failure; will re-check in Phase 6.
+- **Source projects' pre-existing dirty state** (read-only proof; untouched by this audit): Local Project Console — `data/notification-history.json` (+50) and `data/user-profile.json` (+13/−2) modified; NetPulse — `__pycache__/*.pyc` modified. StudyFlash — clean.
+- **NetPulse** (docs/audit/netpulse.md): licenses VERIFIED (Flask BSD-3-Clause, speedtest-cli Apache-2.0). `netspeed` Ookla CLI 1.2.0.84 verified installed at the WinGet path. **License text of the Ookla CLI: NOT VERIFIED** (no text in repo; Ookla EULA applies — Tobi decides bundling). Latent bug logged (`db.py:365` uses `timedelta` without import — dead code, no callers).
+- **StudyFlash** (docs/audit/studyflash.md): `node:sqlite` engine, Node v24.18.0 observed (engines `>=22.13`). SM-2 duplicated server↔client — equivalent per line-diff; Stage B: one shared SM-2 module (`engines/studyflash/sm2.ts`), parity test vs legacy code in ≥200 inputs.
+- **Local Project Console** (docs/audit/project-console.md): shell + WebSocket app; WS message table in `src/hooks/wsMessageCases.ts`; port files recorded; echo of user profile ("jagz") in `data/user-profile.json`.
+- **Electron version pin / node:sqlite availability:** **NOT VERIFIED — Electron not installed yet** (Stage A = Vite web app). Pin in Phase 6a (draft: latest Electron with bundled Node ≥ 22.12); prefer `node:sqlite` per StudyFlash precedent; fallback `better-sqlite3` with a Windows packaging test (decision recorded in `docs/STAGE_B_PLAN.md`).
+
 
