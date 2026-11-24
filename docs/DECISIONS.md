@@ -80,4 +80,16 @@
 - **Local Project Console** (docs/audit/project-console.md): shell + WebSocket app; WS message table in `src/hooks/wsMessageCases.ts`; port files recorded; echo of user profile ("jagz") in `data/user-profile.json`.
 - **Electron version pin / node:sqlite availability:** **NOT VERIFIED — Electron not installed yet** (Stage A = Vite web app). Pin in Phase 6a (draft: latest Electron with bundled Node ≥ 22.12); prefer `node:sqlite` per StudyFlash precedent; fallback `better-sqlite3` with a Windows packaging test (decision recorded in `docs/STAGE_B_PLAN.md`).
 
+## Phase 6a — Electron scaffold (commit `29c6488`)
+
+- **Electron pinned: 45.4.1** (`npx electron --version` RAN — latest available today; `npm view electron version`).
+- **Bundled Node: 24.22.3 — VERIFIED (RAN, temp app `electron -p`-style script in `C:\Users\tobil\AppData\Local\Temp\elec-node-check`, `node_modules/electron/package.json` engines unset).** `process.versions.node` printed by Electron itself.
+- **node:sqlite in Electron: OK — VERIFIED (same run, `require('node:sqlite')` succeeds in Electron main).** Node prints the usual "SQLite is an experimental feature" warning (per StudyFlash README — expected). Node:sqlite availability in a *packaged build* will be re-verified in 6c/6f (6b/6c accept; 6f: fallback plan documented).
+- Storage driver (6c): **node:sqlite** (decision 2; see above).
+- **main/preload/renderer split:** esbuild bundles — `dist/main/main.cjs` (`npm run build:main`), `dist/preload/preload.cjs` (`npm run build:preload`); renderer = Stage A Vite app. Dev flow: `npm run electron` (Vite + Electron against `http://localhost:3000` via `SOREN_DEV_URL`).
+- **Window defaults (documented):** 1440×900 (Stage A browser canvas is the reference desktop; no native default defined).
+- **Native OS frame retained in 6a** (decision logged): the Stage A shell draws its own chrome — "custom frameless title/drag region" remains deferred to 6g (per prompt Phase 6a).
+- **DevOps:** `app.setAppUserModelId('com.tobil.soren')` (stable, dev+prod); single-instance lock + `second-instance` focuses the existing window; window state persisted in `userData/windows.json` (x/y/w/h); CSP via `index.html` meta (`docs/CSP_NOTES.md` §3: `style-src 'unsafe-inline'`, `img-src data:`); `will-navigate` blocked except allow-listed origins (file://, dev URL); `setWindowOpenHandler` denies; crash/unhandledRejection logging to rotating `userData/logs/main.log` (5 MB, 3 files); `userData` root via `setElectronUserData(app.getPath('userData'))` (`src/core/paths.ts` — single source of truth).
+- **Verify (RAN, all 0):** `npm run lint` (tsc 0, eslint 0, boundaries OK), `npm test` 22 files / 79 tests passed, `build:main` + `build:preload` exit 0.
+
 
