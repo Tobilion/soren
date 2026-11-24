@@ -307,3 +307,16 @@ export interface HomeSuggestionProvider {
 3. **Missing service contracts:** Prior doc contained no `SorenServices` or individual `*Service` signatures and no mock behavioral specification.
 4. **`MockFocusService.loadAll` vs other storage mocks:** Unlike Notes/Reminders/Flashcards (which return `err({ code: 'INVALID' })` on Zod schema failure), `MockFocusService.loadAll` silently returns `ok(createSeedFocusSnapshot())`. Stage B should normalize invalid data handling explicitly.
 5. **`MockNotesQuickService.createQuickNote` swallows storage errors:** Lines 41–67 catch storage errors and still return `ok(item)` with an in-memory entry; Stage B must return `err` if vault append fails.
+
+---
+
+## 5. Stage B — IPC bridge contract (Phase 6b)
+
+Contract of every Soren IPC channel (declared in `src/contract/ipc.ts` via `declareChannel`; registry: `IPC_SCHEMAS`).
+
+- **Declaration:** each channel has `schema` (Zod, input + output), `requiredPermissions` (from `Permission` in `src/contract/permissions.ts`), optional `purpose` (for `docs/IPC.md`).
+- **Validation both directions:** main side via `validateChannelInput` / `validateChannelOutput` (`src/main/ipc/ipcMainBridge.ts`); renderer side via `WindowSorenApi.invoke` (`src/preload/preload.ts` + `src/contract/ipc.ts`).
+- **Registration:** `registerIpcHandlers(handlers, { ipcMain, appPermissions })` (main); typed API on `window.soren` (preload).
+- **Permissions:** `assertChannelPermissions` — an App lacking a channel's required permissions gets a thrown error (`ipcMainBridge.ts`); `appPermissions` = `AppDefinition.manifest.permissions` (per-App wiring lands with the App registry in Stage B).
+- **Tests:** `src/contract/ipc.test.ts` (validation, permissions) and `src/main/ipc/__tests__/ipcMainBridge.test.ts` (fake `IpcMain`).
+- **Window global type:** `WindowSorenApi` in `src/contract/ipc.ts`; preload extends it as `globalThis.window.soren` (typed via `WindowSorenApi`).

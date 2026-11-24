@@ -1,17 +1,21 @@
-// Soren renderer preload (Electron rule 5 of Phase 6a).
+// Soren renderer preload (Electron rule 5 + Phase 6b).
 //
-// Minimal for 6a: exposes a typed `window.soren` global. The full typed IPC
-// bridge is built in 6b (`src/contract/ipc.ts`, channels + Zod schemas).
-// IMPORTANT: no privileged work here — everything goes through `ipcRenderer`
-// in later phases; renderer never receives Node APIs.
+// Minimal for 6a: exposes a typed `window.soren` global (see `src/contract/ipc.ts`).
+// IMPORTANT: no privileged work here — everything goes through `ipcRenderer`; the
+// renderer never receives Node APIs, and every message is Zod-validated in both
+// directions (main side: `src/main/ipc/ipcMainBridge.ts`).
 
-import { contextBridge } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
+import { validateChannelOutput, type WindowSorenApi } from '@/contract/ipc';
 
-contextBridge.exposeInMainWorld('soren', {
-  /** Electron version string — set by the main process (stable across dev/prod). */
+const api: WindowSorenApi = {
   electronVersion: process.versions.electron,
-});
+  invoke: async (channel, input) => validateChannelOutput(channel, await ipcRenderer.invoke(channel, input)),
+  on: (channel, cb) => {
+    const listener = (payload: unknown) => cb(validateChannelOutput(channel, payload));
+    ipcRenderer.on(channel, listener);
+    return () => ipcRenderer.removeListener(channel, listener);
+  },
+};
 
-export interface WindowSorenGlobal {
-  readonly electronVersion: string;
-}
+contextBridge.exposeInMainWorld('soren', api);
