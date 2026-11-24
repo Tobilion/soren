@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Electron CSP (Phase 6a, docs/CSP_NOTES.md §3 — baseline invariant verified in src/):
+      no eval, no external origins, style-src 'unsafe-inline' (TS DOM style mutation in
+      ThemeEngine/WindowChrome), img-src data: (vendored logos/splash), worker-src 'self'.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    />
     <title>Soren</title>
     <meta name="description" content="Offline-first personal desktop assistant and modular toolbox." />
     <meta property="og:title" content="Soren" />
