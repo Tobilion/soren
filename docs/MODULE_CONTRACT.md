@@ -310,13 +310,27 @@ export interface HomeSuggestionProvider {
 
 ---
 
-## 5. Stage B — IPC bridge contract (Phase 6b)
+## 5. Stage B — IPC bridge contract (Phase 6b, response schemas added in 6c)
 
 Contract of every Soren IPC channel (declared in `src/contract/ipc.ts` via `declareChannel`; registry: `IPC_SCHEMAS`).
 
-- **Declaration:** each channel has `schema` (Zod, input + output), `requiredPermissions` (from `Permission` in `src/contract/permissions.ts`), optional `purpose` (for `docs/IPC.md`).
+- **Declaration:** `declareChannel(channel, requestSchema, { response?, permissions?, purpose? })`. `requiredPermissions` uses `Permission` from `src/contract/permissions.ts`; `purpose` feeds `docs/IPC.md`.
+- **Request vs response:** every channel has a request `schema`. `response` is optional and defaults to the request schema; channels whose reply has a different shape (for example storage's `Result<T>`) declare their own response schema.
 - **Validation both directions:** main side via `validateChannelInput` / `validateChannelOutput` (`src/main/ipc/ipcMainBridge.ts`); renderer side via `WindowSorenApi.invoke` (`src/preload/preload.ts` + `src/contract/ipc.ts`).
-- **Registration:** `registerIpcHandlers(handlers, { ipcMain, appPermissions })` (main); typed API on `window.soren` (preload).
-- **Permissions:** `assertChannelPermissions` — an App lacking a channel's required permissions gets a thrown error (`ipcMainBridge.ts`); `appPermissions` = `AppDefinition.manifest.permissions` (per-App wiring lands with the App registry in Stage B).
-- **Tests:** `src/contract/ipc.test.ts` (validation, permissions) and `src/main/ipc/__tests__/ipcMainBridge.test.ts` (fake `IpcMain`).
-- **Window global type:** `WindowSorenApi` in `src/contract/ipc.ts`; preload extends it as `globalThis.window.soren` (typed via `WindowSorenApi`).
+- **Registration:** `registerIpcHandlers(handlers, { ipcMain, appPermissions })` (main). Handlers receive already-validated input; their return value is validated against the response schema before it reaches the renderer.
+- **Permissions:** `assertChannelPermissions` — an App lacking a channel's required permissions gets a thrown error (`ipcMainBridge.ts`). One `appPermissions` set applies per registration today; per-App resolution from `AppDefinition.manifest.permissions` lands with the App registry (6g).
+- **Tests:** `src/contract/__tests__/ipc.test.ts` (declaration, request/response validation, permissions) and `src/main/ipc/__tests__/ipcMainBridge.test.ts` (fake `IpcMain`). Vitest only collects `src/**/__tests__/**/*.test.ts`.
+- **Window global type:** `WindowSorenApi` in `src/contract/ipc.ts`; preload exposes it as `window.soren`.
+
+---
+
+## 6. Stage B — storage (Phase 6c)
+
+- **Database:** `userData/storage/soren.db` via `SqliteStore` (`src/core/storage/sqliteStore.ts`), using `node:sqlite`. WAL, `busy_timeout=5000`, `foreign_keys=ON`, `PRAGMA integrity_check` on open.
+- **Migrations:** driven by `PRAGMA user_version`. Versions must be positive integers, ascending, and unique. Each pending migration runs inside `BEGIN IMMEDIATE … COMMIT` after a synchronous `.migrate-v<N>.bak` copy; a failed migration rolls back and keeps the previous version.
+- **Backup semantics:** `SqliteStore.backup()` checkpoints the WAL and copies the file. This is safe while the main process is the only writer (single-instance lock); once engines open the database (6g), backups must pause writers via the ServiceSupervisor.
+- **KV service:** `createElectronStorage(store)` (`src/main/storage/electronStorage.ts`) implements `StorageService`. Values are JSON in `storage_kv(key TEXT PRIMARY KEY, value TEXT NOT NULL, updatedAt INTEGER NOT NULL)`. `get` returns `ok(null)` for missing keys and `err INVALID` for corrupt JSON; `set` rejects values JSON cannot represent (`undefined`, functions, BigInt) with `err INVALID`; `keys(prefix)` / `clear(prefix)` match literal prefixes (`substr`, not `LIKE`).
+- **IPC channels:** `storage:get|set|remove|keys|clear` (`src/main/storage/electronStorageIpc.ts`), all requiring the `storage` permission, with separate request and `Result<...>` response schemas.
+- **Atomic JSON files:** `atomicWriteJson(file, value)` (`src/main/storage/atomicJson.ts`) writes a temp file, fsyncs, then renames, keeping the previous content as `.bak`. Used for settings/themes/layouts that are re-validated with Zod on read.
+- **Boot failure:** a corrupt or unreadable database shows an error dialog with the file path and quits; it does not crash the main process.
+- **Tests:** `src/core/storage/__tests__/sqliteStore.test.ts`, `src/main/storage/__tests__/electronStorage.test.ts`, `src/main/storage/__tests__/electronStorageIpc.test.ts`, `src/main/storage/__tests__/atomicJson.test.ts`.

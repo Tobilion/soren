@@ -7,13 +7,17 @@
 //  - window state persistence via `windowState.ts`
 //  - creates the Stage A BrowserWindow (secure config per docs/CSP_NOTES.md)
 //
-// The real engine services (NetPulse/Console/etc.) start later (6g ServiceSupervisor).
+// Phase 6c additions: real SQLite-backed StorageService (`storage/soren.db`,
+// node:sqlite — verified in Electron 45.4.1), exposed over the typed IPC bridge.
 
-import { app, BrowserWindow } from 'electron';
-import { setElectronUserData } from '@/core/paths';
+import { app, BrowserWindow, dialog } from 'electron';
+import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { startCrashLogging } from './crash/crashLogging';
 import { createWindow } from './window/createWindow';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
+import { SqliteStore } from '@/core/storage/sqliteStore';
+import { createElectronStorage } from './storage/electronStorage';
+import { registerStorageIpcHandlers } from './storage/electronStorageIpc';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
@@ -26,6 +30,7 @@ if (!gotTheLock) {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let store: SqliteStore | null = null;
 
 app.on('second-instance', () => {
   mainWindow?.show();
@@ -37,10 +42,31 @@ app.whenReady().then(() => {
   setElectronUserData(app.getPath('userData'));
   startCrashLogging();
 
+  // 6c: real SQLite storage + typed IPC bridge (storage:get/set/remove/keys/clear).
+  // A corrupt or unreadable database is reported before the window opens instead of
+  // crashing the main process; recovery tooling lands with the backup feature (6g+).
+  const databaseFile = resolveAppDataPath('storage/soren.db').resolved;
+  try {
+    store = SqliteStore.open(databaseFile);
+    registerStorageIpcHandlers(createElectronStorage(store));
+  } catch (error) {
+    dialog.showErrorBox(
+      'Soren could not open its database',
+      `${(error as Error).message}\n\nDatabase: ${databaseFile}`,
+    );
+    app.quit();
+    return;
+  }
+
   const { x, y, width, height } = readWindowState();
   mainWindow = createWindow({ x, y, width, height });
   setMainWindow(mainWindow);
   saveWindowState(mainWindow);
+});
+
+app.on('will-quit', () => {
+  store?.close();
+  store = null;
 });
 
 app.on('window-all-closed', () => {

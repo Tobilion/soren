@@ -1,0 +1,164 @@
+// SqliteStore — node:sqlite wrapper (Soren Stage B, Phase 6c).
+//
+// Runs in the Electron main process today; utility processes will use the same
+// wrapper once the engines are supervised (6g). Design constraints:
+//  - WAL + busy_timeout so a second reader (engine process) does not fail writes.
+//  - PRAGMA user_version drives migrations; every migration is preceded by a
+//    synchronous backup and runs inside a transaction, so a failed migration
+//    leaves both the data and the recorded version untouched.
+//  - integrity_check on open; a corrupt file fails fast instead of surfacing
+//    errors later during normal use.
+
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export interface StoreMigration {
+  /** Monotonically increasing version; applied in ascending order. */
+  version: number;
+  /** Human-readable name, used in logs and backup file names. */
+  name: string;
+  /** SQL executed as one transaction. Must not contain BEGIN/COMMIT. */
+  sql: string;
+}
+
+/** Values SQLite can bind to a statement parameter. */
+type SqlValue = string | number | bigint | null | Uint8Array;
+
+export class SqliteStore {
+  readonly file: string;
+  private db: DatabaseSync | null;
+  private closed = false;
+
+  private constructor(file: string) {
+    this.file = file;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    this.db = new DatabaseSync(file);
+  }
+
+  static open(file: string): SqliteStore {
+    const store = new SqliteStore(file);
+    try {
+      store.exec('PRAGMA journal_mode = WAL');
+      store.exec('PRAGMA busy_timeout = 5000');
+      store.exec('PRAGMA foreign_keys = ON');
+      const integrity = store.integrityCheck();
+      if (integrity !== 'ok') {
+        throw new Error(`SQLITE_CORRUPT: integrity_check=${integrity}`);
+      }
+      return store;
+    } catch (error) {
+      store.close();
+      throw new Error(`Failed to open SQLite database ${file}: ${(error as Error).message}`, {
+        cause: error,
+      });
+    }
+  }
+
+  private handle(): DatabaseSync {
+    if (!this.db || this.closed) throw new Error(`SQLite database is closed: ${this.file}`);
+    return this.db;
+  }
+
+  /**
+   * Write a consistent copy of the database to `dest`.
+   *
+   * `DatabaseSync.backup()` is asynchronous, so it cannot guarantee that a copy is
+   * complete before a migration starts. Checkpointing the WAL and copying the file
+   * is synchronous and safe while this process is the only writer.
+   */
+  backup(dest: string): void {
+    const db = this.handle();
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(this.file, dest);
+  }
+
+  integrityCheck(): string {
+    const row = this.handle().prepare('PRAGMA integrity_check').get() as
+      | { integrity_check?: string }
+      | undefined;
+    return (row?.integrity_check ?? 'unknown').toString();
+  }
+
+  version(): number {
+    const row = this.handle().prepare('PRAGMA user_version').get() as
+      | { user_version?: number }
+      | undefined;
+    return row?.user_version ?? 0;
+  }
+
+  private setVersion(version: number): void {
+    if (!Number.isInteger(version) || version < 1) {
+      throw new Error(`Invalid migration version: ${version}`);
+    }
+    // PRAGMA does not accept bound parameters; the value is validated above.
+    this.handle().prepare(`PRAGMA user_version = ${version}`).run();
+  }
+
+  /** Apply migrations above the current user_version, in ascending order. */
+  migrate(migrations: StoreMigration[]): void {
+    const ordered = [...migrations].sort((a, b) => a.version - b.version);
+    const seen = new Set<number>();
+    for (const migration of ordered) {
+      if (!Number.isInteger(migration.version) || migration.version < 1) {
+        throw new Error(`Invalid migration version for '${migration.name}': ${migration.version}`);
+      }
+      if (seen.has(migration.version)) {
+        throw new Error(`Duplicate migration version: ${migration.version}`);
+      }
+      seen.add(migration.version);
+    }
+    let previous = this.version();
+    for (const migration of ordered) {
+      if (migration.version <= previous) continue;
+      this.backup(`${this.file}.migrate-v${migration.version}.bak`);
+      try {
+        this.exec('BEGIN IMMEDIATE');
+        this.exec(migration.sql);
+        this.setVersion(migration.version);
+        this.exec('COMMIT');
+      } catch (error) {
+        try {
+          this.exec('ROLLBACK');
+        } catch {
+          // The transaction may already be rolled back by SQLite; the original
+          // migration error is the one worth reporting.
+        }
+        throw new Error(
+          `Migration v${migration.version} (${migration.name}) failed: ${(error as Error).message}`,
+          { cause: error },
+        );
+      }
+      previous = migration.version;
+    }
+  }
+
+  exec(sql: string): void {
+    this.handle().exec(sql);
+  }
+
+  run(
+    sql: string,
+    params: readonly SqlValue[] = [],
+  ): { changes: number; lastInsertRowid: number | null } {
+    const statement = this.handle().prepare(sql);
+    const info = statement.run(...params) as { changes: number; lastInsertRowid: number | null };
+    return info;
+  }
+
+  all<T = unknown>(sql: string, params: readonly SqlValue[] = []): T[] {
+    return this.handle().prepare(sql).all(...params) as T[];
+  }
+
+  get<T = unknown>(sql: string, params: readonly SqlValue[] = []): T | undefined {
+    return this.handle().prepare(sql).get(...params) as T | undefined;
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.db?.close();
+    this.db = null;
+  }
+}

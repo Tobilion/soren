@@ -1,9 +1,9 @@
-// Soren Stage B — typed IPC contract (Phase 6b).
+// Soren Stage B — typed IPC contract (Phase 6b, extended in 6c).
 //
-// Every channel is declared once with a Zod input schema + required permissions;
-// both directions of every message are validated (Zod), main registers handlers via
-// `src/main/ipc/ipcMainBridge.ts`, and the preload exposes a typed `window.soren`
-// API (see `src/preload/preload.ts`). Channels are added per-phase to `IPC_SCHEMAS`.
+// Every channel is declared once with a Zod request schema, an optional response
+// schema, and the permissions an App must hold to call it. Both directions are
+// validated: main side in `src/main/ipc/ipcMainBridge.ts`, renderer side in
+// `src/preload/preload.ts`. Channels are added per phase to `IPC_SCHEMAS`.
 
 import { z } from 'zod';
 import type { Permission } from './permissions';
@@ -11,7 +11,9 @@ import type { Permission } from './permissions';
 export interface IpcChannelDef {
   /** Zod schema for the request payload. */
   schema: z.ZodTypeAny;
-  /** Permissions the requesting App must declare for this channel (checked in 6b). */
+  /** Zod schema for the response payload. Defaults to `schema` when omitted. */
+  response?: z.ZodTypeAny;
+  /** Permissions the requesting App must declare for this channel. */
   requiredPermissions: readonly Permission[];
   /** Optional human-readable purpose for docs (IPC.md). */
   purpose?: string;
@@ -19,42 +21,68 @@ export interface IpcChannelDef {
 
 export const IPC_SCHEMAS: Record<string, IpcChannelDef> = {};
 
-/**
- * Declare an IPC channel. Channels are additive by design (a channel is removed only
- * with an explicit decision); passing `permissions` binds the channel to the App
- * permission set at registration time in `ipcMainBridge`.
- */
+export interface DeclareChannelOptions {
+  /** Response schema when it differs from the request schema (e.g. storage Result types). */
+  response?: z.ZodTypeAny;
+  /** Permissions the caller must hold; defaults to none. */
+  permissions?: readonly Permission[];
+  /** Human-readable purpose, used to generate docs/IPC.md. */
+  purpose?: string;
+}
+
 export interface DeclaredChannel {
   channel: string;
   schema: z.ZodTypeAny;
+  response?: z.ZodTypeAny;
   requiredPermissions: readonly Permission[];
   purpose?: string;
 }
 
+/**
+ * Declare an IPC channel. Channels are additive by design (a channel is removed only
+ * with an explicit decision); declaring the same channel twice is a programming error.
+ */
 export function declareChannel<T>(
   channel: string,
   schema: z.ZodType<T>,
-  requiredPermissions: readonly Permission[] = [],
-  purpose?: string,
+  options: DeclareChannelOptions = {},
 ): DeclaredChannel {
   if (IPC_SCHEMAS[channel]) {
     throw new Error(`IPC channel already declared: ${channel}`);
   }
-  const def: IpcChannelDef = { schema, requiredPermissions, purpose };
+  const def: IpcChannelDef = {
+    schema,
+    response: options.response,
+    requiredPermissions: options.permissions ?? [],
+    purpose: options.purpose,
+  };
   IPC_SCHEMAS[channel] = def;
   return { channel, ...def };
 }
 
-/** Validate a channel's input payload. Returns the parsed value; throws on invalid input. */
-export function validateChannelInput<T>(channel: string, input: unknown): T {
+function getChannelDef(channel: string): IpcChannelDef {
   const def = IPC_SCHEMAS[channel];
   if (!def) throw new Error(`IPC channel not declared: ${channel}`);
-  return def.schema.parse(input) as T;
+  return def;
 }
 
-/** Validate a channel's output payload. Returns the parsed value; throws on invalid output. */
+/** Validate a channel's request payload. Returns the parsed value; throws on invalid input. */
+export function validateChannelInput<T>(channel: string, input: unknown): T {
+  const parsed = getChannelDef(channel).schema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(`Invalid input for IPC channel '${channel}': ${parsed.error.message}`);
+  }
+  return parsed.data as T;
+}
+
+/** Validate a channel's response payload. Returns the parsed value; throws on invalid output. */
 export function validateChannelOutput<T>(channel: string, output: unknown): T {
-  return validateChannelInput<T>(channel, output);
+  const def = getChannelDef(channel);
+  const parsed = (def.response ?? def.schema).safeParse(output);
+  if (!parsed.success) {
+    throw new Error(`Invalid output for IPC channel '${channel}': ${parsed.error.message}`);
+  }
+  return parsed.data as T;
 }
 
 /** Typed main-process handler for a declared channel. */
@@ -78,8 +106,7 @@ export function assertChannelPermissions(
   ctx: IpcHandlerContext,
   options: { onDenied?: (message: string) => void } = {},
 ): void {
-  const def = IPC_SCHEMAS[channel];
-  if (!def) throw new Error(`IPC channel not declared: ${channel}`);
+  const def = getChannelDef(channel);
   const missing = def.requiredPermissions.filter((p) => !ctx.permissions.has(p));
   if (missing.length > 0) {
     const message = `App missing required permission(s) ${missing.join(', ')} for channel '${channel}'`;
@@ -94,7 +121,7 @@ export function assertChannelPermissions(
  *  - future: IPC stubs used in tests, e2e.
  */
 export interface WindowSorenApi {
-  /** Typed invoke — validates the response through the channel's Zod schema. */
+  /** Typed invoke — validates the response through the channel's response schema. */
   invoke<T = unknown>(channel: string, input: unknown): Promise<T>;
   /** Subscribe to a Main-side event stream. */
   on<T = unknown>(channel: string, cb: (payload: T) => void): () => void;

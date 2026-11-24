@@ -92,4 +92,17 @@
 - **DevOps:** `app.setAppUserModelId('com.tobil.soren')` (stable, dev+prod); single-instance lock + `second-instance` focuses the existing window; window state persisted in `userData/windows.json` (x/y/w/h); CSP via `index.html` meta (`docs/CSP_NOTES.md` §3: `style-src 'unsafe-inline'`, `img-src data:`); `will-navigate` blocked except allow-listed origins (file://, dev URL); `setWindowOpenHandler` denies; crash/unhandledRejection logging to rotating `userData/logs/main.log` (5 MB, 3 files); `userData` root via `setElectronUserData(app.getPath('userData'))` (`src/core/paths.ts` — single source of truth).
 - **Verify (RAN, all 0):** `npm run lint` (tsc 0, eslint 0, boundaries OK), `npm test` 22 files / 79 tests passed, `build:main` + `build:preload` exit 0.
 
+## Phase 6c — Real storage (SQLite via `node:sqlite`)
+
+- **Driver confirmed:** `node:sqlite`. **RAN:** the real 6c modules (`SqliteStore` + `createElectronStorage`) were bundled with the same esbuild settings as `build:main` and executed in Electron main — output `SQLITE_STORAGE=OK node=24.22.3 electron=45.4.1` (temp app deleted afterwards). `dist/main/main.cjs` keeps `require("node:sqlite")` external. Full NSIS/asar verification remains for 6f, when a packaging pipeline exists.
+- **IPC contract extended in 6c:** channels now declare an optional **response** schema; requests and responses are validated separately. Storage replies are `Result<T>`, so validating them against the `{key}` request schema would have been wrong.
+- **Contract tests had not been running:** `src/contract/ipc.test.ts` was outside vitest's `include` pattern (`src/**/__tests__/**/*.test.ts`). It moved to `src/contract/__tests__/ipc.test.ts`; 6b's test count (79 baseline + 2 bridge) never included the contract tests.
+- **Backup-before-migrate is synchronous:** `DatabaseSync.backup()` returns a Promise, so it cannot guarantee a completed copy before a migration starts. `SqliteStore.backup()` checkpoints the WAL and copies the file instead. Safe while the main process is the only writer (single-instance lock); when engine processes open the database in 6g, backups must pause writers through the ServiceSupervisor.
+- **Migrations are transactional and versioned:** `PRAGMA user_version`, ascending unique versions, `BEGIN IMMEDIATE … COMMIT`, and a `.migrate-v<N>.bak` file per step. A failed migration rolls back and leaves the previous version and schema intact (tested).
+- **Prefix matching is literal:** `keys(prefix)` / `clear(prefix)` use `substr(key, 1, length(?)) = ?` rather than `LIKE`, so `_` and `%` in keys are not wildcards.
+- **Non-JSON values are rejected:** `StorageService.set` returns `err INVALID` for `undefined`, functions, and BigInt instead of writing a row that cannot be read back.
+- **Per-App permissions remain open:** the bridge applies one permission set per registration (`storage` today); resolving `AppDefinition.manifest.permissions` per caller needs the App registry (6g).
+- **Boot failure behavior:** a corrupt or unreadable database shows an error dialog with the file path and quits; the main process does not crash.
+- **Verify (RAN, all 0):** `npm run lint` (tsc, eslint, boundaries), `npm test` 28 files / 111 tests passed, `build:main` + `build:preload` exit 0.
+
 
