@@ -1,0 +1,58 @@
+# Soren Stage B — Phases 6–12 Plan (Draft)
+
+Confirmed by Phase 6.0 audit. Phases are ordered by dependency. Sub-steps are
+sized to fit one OpenCode session each; audit (Prompt 3, `soren-03-audit-prompt.md`)
+after every phase, tag + commit after each sub-step (`phase-N-done`, plus `pre-<name>`
+tags before risky refactors).
+
+## 6 — Wrap (Electron shell, persistence, tray, notifications)
+- **6a Electron scaffold** — main/preload/renderer, TS strict, secure BrowserWindow config, CSP, single-instance lock, app user model ID, window state persistence, crash/unhandledRejection logging. **Pin Electron version here (VERIFIED at pin time).**
+- **6b IPC bridge** — `src/contract/ipc.ts`, Zod schemas, typed `window.soren`, main handlers with per-App permission checks.
+- **6c Real storage** — SQLite via driver (see tech check), atomic writes, migrations, backup-before-migrate.
+- **6d Data migration from Stage A** — export JSON from web prototype, import flow, non-destructive, dry-run report first.
+- **6e Tray + scheduler + notifications** — tray menu, close-to-tray, native Notification, Windows Focus Assist documented honestly.
+- **6e2 WebGL check** — verify logo reveal on this machine; fallback path if WebGL2 fails.
+- **6f Packaging** — electron-builder NSIS, app icon, version stamping, code-signing documented as not done (SmartScreen warning explained).
+
+## 7 — Real Network (NetPulse engine; parity-first rules apply)
+- Port NetPulse measurement/outage/storage logic to `src/engines/netpulse/` + `NetworkEngineAdapter`.
+
+## 8 — Real Console (Local Project Console engine; parity-first rules apply)
+- 8a Engine port (no UI): copy to `src/engines/project-console/`, remove transport glue.
+- 8b Chat button + conversation (top bar + dock shortcut Ctrl+Shift+Space).
+- 8c Console App redesign with parity.
+- 8d Real execution + shared safety engine + cwd escape hardening.
+- 8e Data continuity (import from original data dirs).
+
+## 9 — Real Flashcards (StudyFlash engine)
+- StudyFlash DB read-only from a copy, import flow, SM-2 parity test (>= 200 inputs).
+
+## 10 — Power Tools
+- Log watcher, Project launcher, Port manager, Secret scanner, (env-file manager + JWT decoder, only if budget remains).
+
+## 11 — Codebase Map v1 & Layout Editor
+- Import graph, free-form layout editor.
+
+## 12 — Ship
+- A11Y pass, adaptive glass, backup/restore, updates, CI, docs verification.
+
+## Ordered risks (by chance of breaking Soren)
+1. **Electron packaging on this EliteBook** (6f) — WebGL2/native contexts first.
+2. **Porting the old Console engine byte-for-byte** into main/utility process (8a) — child_process semantics.
+3. **SM-2 parity vs StudyFlash's live data** (9) — the [npm](/api/v1/search) test must compare against the real DB.
+4. **Storage migrations** (6c/6d) — backup-before-migrate + v1→v2 test.
+5. **Windows-only paths/CRLF/long paths** (6a–6b, 11).
+6. **Vendored components on Electron** — `style-src 'unsafe-inline'` CSP (appendix 3 note).
+
+## Decisions to make (to raise with Tobi in Phase 6.0 review)
+- [ ] **Electron version pin** (Phase 6a) — draft: latest Electron with Node >= 22.12 (needed for `node:sqlite`; VERIFIED before pin).
+- [ ] **node:sqlite vs better-sqlite3** (Phase 6c) — better-sqlite3 has a native module: packaging test on Windows required; node:sqlite noted NOT VERIFIED (Electron's bundled Node). Prefer node:sqlite if Electron version supports it.
+- [ ] **Ookla Speedtest CLI bundling** (Phase 7) — license NOT VERIFIED (no text in repo; Ookla EULA applies). Fallback: NetPulse Python engine + HTTP download/upload probes.
+- [ ] **Chat shortcut default**: `Ctrl+Shift+Space` (from 8b prompt) — allowed as default.
+- [ ] **NetPulse launch method** — `venv\Scripts\python.exe main.py once` etc. (from README); speedtest binary auto-discovery already exists.
+- [ ] **StudyFlash import path** — server SQLite at `server/studyflash.db` (default `DB_PATH`); verify on disk.
+
+## Notes
+- All Stage A mocks stay as-is until swapped; audits at end of each phase.
+- `git status` per source project before/after intake (provenance, `docs/REUSE_LOG.md`).
+- Asset + HTML artifacts already in `.aistudio/` for reference.

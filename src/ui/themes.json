@@ -1,0 +1,154 @@
+{
+  "themes": {
+    "cream": {
+      "version": 1,
+      "id": "cream",
+      "name": "Cream",
+      "look": "light",
+      "tokens": {
+        "bg": "#F4EFE6",
+        "surface": "#FBF8F2",
+        "surface2": "#EFE9DD",
+        "border": "rgba(28, 26, 23, 0.1)",
+        "text": "#1C1A17",
+        "textMuted": "#575148",
+        "heading": "#4A2311",
+        "ok": "#16793D",
+        "warn": "#9A5200",
+        "danger": "#B92B27"
+      }
+    },
+    "graphite": {
+      "version": 1,
+      "id": "graphite",
+      "name": "Graphite",
+      "look": "dark",
+      "tokens": {
+        "bg": "#0E0E10",
+        "surface": "#17171A",
+        "surface2": "#222227",
+        "border": "rgba(242, 241, 238, 0.1)",
+        "text": "#F2F1EE",
+        "textMuted": "#A3A09A",
+        "heading": "#F4C8A3",
+        "ok": "#4ADE80",
+        "warn": "#F59E0B",
+        "danger": "#F87171"
+      }
+    },
+    "midnight": {
+      "version": 1,
+      "id": "midnight",
+      "name": "Midnight",
+      "look": "dark",
+      "tokens": {
+        "bg": "#0A1224",
+        "surface": "#101B33",
+        "surface2": "#172646",
+        "border": "rgba(232, 238, 251, 0.12)",
+        "text": "#E8EEFB",
+        "textMuted": "#99ABC9",
+        "heading": "#BFD8FF",
+        "ok": "#34D399",
+        "warn": "#FBBF24",
+        "danger": "#FB7185"
+      }
+    }
+  },
+  "accents": {
+    "ember": {
+      "id": "ember",
+      "name": "Ember",
+      "swatchHex": "#E8572A",
+      "light": { "accent": "#A8320F", "contrast": "#FFFFFF" },
+      "dark": { "accent": "#F2744B", "contrast": "#111114" }
+    },
+    "lime": {
+      "id": "lime",
+      "name": "Lime",
+      "swatchHex": "#B8E64A",
+      "light": { "accent": "#4A6B06", "contrast": "#FFFFFF" },
+      "dark": { "accent": "#B8E64A", "contrast": "#111114" }
+    },
+    "violet": {
+      "id": "violet",
+      "name": "Violet",
+      "swatchHex": "#8B7CF6",
+      "light": { "accent": "#5B47D6", "contrast": "#FFFFFF" },
+      "dark": { "accent": "#8B7CF6", "contrast": "#111114" }
+    },
+    "rose": {
+      "id": "rose",
+      "name": "Rose",
+      "swatchHex": "#F26B8A",
+      "light": { "accent": "#B82850", "contrast": "#FFFFFF" },
+      "dark": { "accent": "#F26B8A", "contrast": "#111114" }
+    },
+    "teal": {
+      "id": "teal",
+      "name": "Teal",
+      "swatchHex": "#2DD4BF",
+      "light": { "accent": "#0D6E6E", "contrast": "#FFFFFF" },
+      "dark": { "accent": "#2DD4BF", "contrast": "#111114" }
+    },
+    "gold": {
+      "id": "gold",
+      "name": "Gold",
+      "swatchHex": "#F2B949",
+      "light": { "accent": "#875803", "contrast": "#FFFFFF" },
+      "dark": { "accent": "#F2B949", "contrast": "#111114" }
+    }
+  },
+  "homeColors": {
+    "cream": {
+      "p": ["#B8320A", "#9E2E0C", "#7A3D1C", "#4A2311"],
+      "greet": "#4A2311",
+      "field": "#FBF8F2",
+      "line": "#D4C9B8"
+    },
+    "graphite": {
+      "p": ["#B8E64A", "#D4EC78", "#F0C9A2", "#FFE6CF"],
+      "greet": "#F2D9C2",
+      "field": "#17171A",
+      "line": "#3A3A40"
+    },
+    "midnight": {
+      "p": ["#B8E64A", "#D4EC78", "#F0C9A2", "#FFE6CF"],
+      "greet": "#BFD8FF",
+      "field": "#101B33",
+      "line": "#283D69"
+    }
+  },
+  "chromeTokens": {
+    "cream": {
+      "close": "#CF3D30",
+      "min": "#9A6700",
+      "zoom": "#1C7C4D",
+      "fg": "#FFFFFF",
+      "hover": "#E5DEC9",
+      "closeHover": "#C42B1C",
+      "closeHoverFg": "#FFFFFF",
+      "terminalHover": "#24262B"
+    },
+    "graphite": {
+      "close": "#EC645D",
+      "min": "#E5A024",
+      "zoom": "#3FB97A",
+      "fg": "#111114",
+      "hover": "#2C2C33",
+      "closeHover": "#C42B1C",
+      "closeHoverFg": "#FFFFFF",
+      "terminalHover": "#24262B"
+    },
+    "midnight": {
+      "close": "#EC645D",
+      "min": "#E5A024",
+      "zoom": "#3FB97A",
+      "fg": "#0B1220",
+      "hover": "#1D3057",
+      "closeHover": "#C42B1C",
+      "closeHoverFg": "#FFFFFF",
+      "terminalHover": "#24262B"
+    }
+  }
+}

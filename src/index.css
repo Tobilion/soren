@@ -1,0 +1,366 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/fraunces/400.css';
+@import '@fontsource/fraunces/600.css';
+@import '@fontsource/fraunces/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import 'tailwindcss';
+@import './ui/tokens.css';
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-ui);
+    background-color: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.font-ui {
+  font-family: var(--font-ui);
+}
+
+.font-serif-display {
+  font-family: var(--font-serif);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Transform-only skeleton shimmer (never animates layout properties) */
+@keyframes soren-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.soren-skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.soren-skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, var(--border-strong) 50%, transparent 100%);
+  animation: soren-shimmer 1.4s infinite var(--ease-out);
+}
+
+[data-animation='off'] .soren-skeleton-shimmer::after,
+[data-animation='reduced'] .soren-skeleton-shimmer::after {
+  animation: none;
+  transform: none;
+  opacity: 0.25;
+}
+
+/* Glass surface helpers */
+.soren-glass {
+  background-color: var(--glass-tint);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--shadow-md);
+}
+
+.soren-dock-surface {
+  background-color: var(--dock-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--shadow-lg);
+}
+
+.soren-palette-surface {
+  background-color: var(--glass-tint);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--shadow-lg);
+}
+
+[data-glass='liquid'] .soren-dock-surface,
+[data-glass='liquid'] .soren-palette-surface {
+  backdrop-filter: blur(var(--glass-blur)) url(#soren-liquid-glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+
+[data-glass='off'] .soren-glass,
+[data-glass='off'] .soren-dock-surface,
+[data-glass='off'] .soren-palette-surface {
+  background-color: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-glass-off='true'] .gf-front,
+[data-glass-off='true'] .gf-key--more,
+[data-glass-off='true'] .gf-menu {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+[data-glass-off='true'] .gf-tint {
+  background: var(--surface) !important;
+  opacity: 0.96;
+}
+
+/* Disable CSS transitions when Animation = Off or data-motion='off' */
+[data-animation='off'] *,
+[data-animation='off'] *::before,
+[data-animation='off'] *::after,
+[data-motion='off'] *,
+[data-motion='off'] *::before,
+[data-motion='off'] *::after {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
+/* Sanitized Markdown preview styling (Notes) */
+.soren-prose {
+  color: var(--text);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.soren-prose h1,
+.soren-prose h2,
+.soren-prose h3 {
+  font-family: var(--font-serif);
+  color: var(--heading);
+  font-weight: 600;
+  margin-top: 1.1em;
+  margin-bottom: 0.4em;
+  line-height: 1.25;
+}
+.soren-prose h1 {
+  font-size: 1.45rem;
+  margin-top: 0;
+}
+.soren-prose h2 {
+  font-size: 1.15rem;
+}
+.soren-prose p {
+  margin: 0.6em 0;
+}
+.soren-prose ul,
+.soren-prose ol {
+  margin: 0.6em 0;
+  padding-left: 1.35em;
+}
+.soren-prose ul {
+  list-style: disc;
+}
+.soren-prose ol {
+  list-style: decimal;
+}
+.soren-prose li {
+  margin: 0.25em 0;
+}
+.soren-prose blockquote {
+  margin: 0.75em 0;
+  padding-left: 0.9em;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+}
+.soren-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.soren-prose pre {
+  margin: 0.75em 0;
+  padding: 0.75em 0.9em;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+.soren-prose pre code {
+  padding: 0;
+  background: transparent;
+}
+.soren-wikilink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  padding: 0 0.2em;
+  border-radius: 4px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.soren-wikilink:hover {
+  background: var(--accent-soft);
+}
+.soren-wikilink--broken {
+  color: var(--danger);
+  text-decoration-style: dashed;
+}
+.soren-wikilink-missing {
+  font-size: 0.75em;
+  opacity: 0.85;
+}
+.soren-tag-pill {
+  display: inline-block;
+  padding: 0.05em 0.45em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+.soren-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+  margin: 1em 0;
+}
+.soren-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.8em 0;
+  font-size: 0.85em;
+}
+.soren-prose th,
+.soren-prose td {
+  border: 1px solid var(--border-strong);
+  padding: 0.35em 0.6em;
+  text-align: left;
+}
+.soren-prose th {
+  background: var(--surface-2);
+  color: var(--heading);
+  font-weight: 600;
+}
+.soren-prose input.soren-task-checkbox {
+  margin-right: 0.45em;
+  accent-color: var(--accent);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+/* WindowChrome hover & forced-colors accessibility */
+.soren-chrome-btn {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.soren-chrome-btn--hover:hover {
+  background-color: var(--chrome-hover);
+  color: var(--text);
+}
+.soren-chrome-btn--terminal-hover:hover {
+  background-color: var(--chrome-terminal-hover);
+  color: var(--terminal-text);
+}
+.soren-chrome-btn--close-hover:hover {
+  background-color: var(--chrome-close-hover);
+  color: var(--chrome-close-hover-fg);
+}
+
+@media (forced-colors: active) {
+  .soren-chrome-btn,
+  .soren-chrome-dot {
+    border: 1px solid ButtonText !important;
+    forced-color-adjust: none;
+  }
+  .soren-chrome-window {
+    border: 1px solid CanvasText !important;
+  }
+}
+
+/* Flashcards 3D card flip (GPU-composited transform) */
+.soren-flip-scene {
+  perspective: 1200px;
+}
+
+.soren-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 320ms var(--ease-out);
+  will-change: transform;
+}
+
+.soren-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+[data-animation='off'] .soren-flip-inner,
+[data-animation='reduced'] .soren-flip-inner,
+[data-motion='off'] .soren-flip-inner {
+  transition-duration: 0ms !important;
+}
+
+.soren-flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.soren-flip-face--back {
+  transform: rotateY(180deg);
+}
+
+/* Activity heatmap 5 intensity levels (token-derived, zero raw hex) */
+.soren-heat-0 {
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.soren-heat-1 {
+  background-color: color-mix(in srgb, var(--accent) 24%, var(--surface-2));
+}
+.soren-heat-2 {
+  background-color: color-mix(in srgb, var(--accent) 48%, var(--surface-2));
+}
+.soren-heat-3 {
+  background-color: color-mix(in srgb, var(--accent) 74%, var(--surface-2));
+}
+.soren-heat-4 {
+  background-color: var(--accent);
+}
+

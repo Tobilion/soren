@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soren home screen concept (reference only)</title>
+<!--
+REFERENCE FOR PHASE 2B. Port the BEHAVIOUR and the NUMBERS, not this code.
+Do not paste this file into Soren. It hardcodes colours, uses inline styles, has no tokens,
+no services, no settings store and no performance governor. In Soren:
+ - colours come from tokens (--home-p1..p4), never hex in components
+ - Home layer, Mouse effect, Density, Intro and Idle motion are Settings data
+ - the Ask bar talks to core/skills and CommandService, not to this demo input
+Constants worth keeping:
+ vortex 0-1500 ms, tilt 0.38, radius 8 + rand*0.3*min(W,H), pulse 0.55+0.45*sin(t*0.003+phase),
+ angular speed 3.2/(radius+24) rad per frame at 60fps (scaled by dt/16.667)
+ burst at 1500 ms, 3-10 px/frame outward +-0.7 rad, damping 0.965/frame
+ assemble from 2200 ms + delay (x/W*600 + rand*250 ms), spring 0.055, damping 0.84/frame
+ idle drift +-0.7 px, sin(0.0012 t); ask bar revealed at 2200 + 1500 ms
+ mouse: scatter radius 70 force 5*s^2, follow radius 120 pull 0.7*s, s = 1 - d/radius
+ density caps: low 1200, medium 2500, high 4000
+-->
+<style>
+:root{--bg:#0E0E10;--greet:#F2D9C2;--field:#17171A;--text:#F2F1EE;--line:#3A3A40;--btn:#B8E64A;--btntext:#0E0E10;--chip:#17171A;--chiptext:#D9D6CF}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;cursor:crosshair}
+#ask{position:fixed;left:0;right:0;bottom:56px;text-align:center;padding:0 16px;opacity:0;transition:opacity .9s ease;pointer-events:none}
+#greet{font-family:Georgia,"Times New Roman",serif;font-size:22px;color:var(--greet);margin:0 0 14px}
+#row{display:flex;gap:8px;max-width:460px;margin:0 auto 10px}
+#inp{flex:1;min-width:0;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:999px;height:42px;padding:0 18px;font-size:15px;outline:none}
+#inp:focus{border-color:var(--btn)}
+#go{border:0;border-radius:999px;height:42px;padding:0 20px;background:var(--btn);color:var(--btntext);font-size:15px;cursor:pointer}
+#chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#chips button{background:var(--chip);color:var(--chiptext);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+#panel{position:fixed;right:12px;top:12px;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--field);font-size:12px;z-index:5}
+#panel .g{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#panel .g span{min-width:78px;opacity:.75}
+#panel button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;cursor:pointer}
+#panel button.on{border-color:var(--btn);font-weight:700}
+</style>
+</head>
+<body>
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Soren</h1>
+<canvas id="cv" aria-hidden="true"></canvas>
+<div id="ask">
+<div id="greet">What would you like to do today?</div>
+<div id="row">
+<input id="inp" type="text" placeholder="Ask Soren, or type a command" aria-label="Ask Soren">
+<button id="go">Go</button>
+</div>
+<div id="chips"></div>
+</div>
+<div id="panel">
+<div class="g"><span>Mouse effect</span><button data-k="mode" data-v="scatter">Scatter</button><button data-k="mode" data-v="follow">Follow</button><button data-k="mode" data-v="off">Off</button></div>
+<div class="g"><span>Density</span><button data-k="density" data-v="low">Low</button><button data-k="density" data-v="medium">Medium</button><button data-k="density" data-v="high">High</button></div>
+<div class="g"><span>Theme</span><button data-k="theme" data-v="graphite">Graphite</button><button data-k="theme" data-v="cream">Cream</button></div>
+<div class="g"><button id="replay">Replay intro</button><span id="stat" style="min-width:0"></span></div>
+</div>
+<script>
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var ask=document.getElementById('ask'),inp=document.getElementById('inp'),go=document.getElementById('go'),chips=document.getElementById('chips'),stat=document.getElementById('stat');
+var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var themes={
+graphite:{bg:'#0E0E10',cols:['#B8E64A','#D4EC78','#F0C9A2','#FFE6CF'],greet:'#F2D9C2',field:'#17171A',text:'#F2F1EE',line:'#3A3A40',btn:'#B8E64A',btnText:'#0E0E10',chip:'#17171A',chipText:'#D9D6CF'},
+cream:{bg:'#F4EFE6',cols:['#E8572A','#C8431C','#8A4A2A','#4A2A1A'],greet:'#4A2A1A',field:'#FBF8F2',text:'#1C1A17',line:'#D9CFC0',btn:'#E8572A',btnText:'#FFFFFF',chip:'#FBF8F2',chipText:'#4A2A1A'}
+};
+var caps={low:1200,medium:2500,high:4000};
+var state={mode:'scatter',density:'medium',theme:'graphite'};
+var T1=1500,T2=2200;
+var W=0,H=0,dpr=1,parts=[],t0=0,last=0,mx=-999,my=-999,shown=false,raf=0,fps=0;
+['Start Study mode','Dev server for Oja','Run a speed test','New note'].forEach(function(s){
+var b=document.createElement('button');
+b.textContent=s;
+b.onclick=function(){inp.value=s;inp.focus();};
+chips.appendChild(b);
+});
+function cy(){return H*0.36;}
+function sample(d,step){
+var out=[];
+for(var y=0;y<H;y+=step){
+for(var x=0;x<W;x+=step){
+if(d[(y*W+x)*4+3]>128)out.push([x,y]);
+}
+}
+return out;
+}
+function build(instant){
+var r=cv.getBoundingClientRect();
+W=Math.max(280,Math.round(r.width));
+H=Math.max(300,Math.round(r.height));
+dpr=Math.min(window.devicePixelRatio||1,2);
+cv.width=W*dpr;cv.height=H*dpr;
+ctx.setTransform(dpr,0,0,dpr,0,0);
+var off=document.createElement('canvas');off.width=W;off.height=H;
+var o=off.getContext('2d');
+var face='"Helvetica Neue",Helvetica,Arial,sans-serif';
+o.font='700 100px '+face;
+var w=o.measureText('SOREN').width;
+var fs=Math.floor(100*(W*0.84)/w);
+o.font='700 '+fs+'px '+face;
+o.textAlign='center';o.textBaseline='middle';o.fillStyle='#fff';
+o.fillText('SOREN',W/2,cy());
+var d=o.getImageData(0,0,W,H).data;
+var step=W<420?3:4;
+var pts=sample(d,step);
+while(pts.length>caps[state.density]){step++;pts=sample(d,step);}
+var scale=Math.max(1,step/3.2);
+parts=pts.map(function(q){
+return {hx:q[0],hy:q[1],x:W/2,y:cy(),vx:0,vy:0,ang:Math.random()*6.2832,rad:8+Math.random()*Math.min(W,H)*0.3,sp:0.7+Math.random()*0.6,dl:(q[0]/W)*600+Math.random()*250,c:Math.floor(Math.random()*4),s:(1.5+Math.random()*0.9)*scale,ph:Math.random()*6.2832,b:false};
+});
+stat.textContent=parts.length+' particles';
+if(instant){settle();}else{replay();}
+}
+function settle(){
+parts.forEach(function(p){p.x=p.hx;p.y=p.hy;p.vx=0;p.vy=0;p.b=true;});
+t0=performance.now()-60000;last=performance.now();
+reveal();
+cancelAnimationFrame(raf);
+if(reduce){draw();}else{raf=requestAnimationFrame(frame);}
+}
+function replay(){
+t0=performance.now();last=t0;shown=false;
+ask.style.opacity='0';ask.style.pointerEvents='none';
+parts.forEach(function(p){p.b=false;p.ang=Math.random()*6.2832;p.vx=0;p.vy=0;p.x=W/2;p.y=cy();});
+cancelAnimationFrame(raf);
+if(reduce){settle();return;}
+raf=requestAnimationFrame(frame);
+}
+function reveal(){shown=true;ask.style.opacity='1';ask.style.pointerEvents='auto';}
+function step(t,f){
+var cx=W/2,cyy=cy(),mode=state.mode;
+for(var i=0;i<parts.length;i++){
+var p=parts[i];
+if(t<T1){
+var rr=p.rad*(0.55+0.45*Math.sin(t*0.003+p.ph));
+p.ang+=(3.2/(p.rad+24))*p.sp*f;
+p.x=cx+Math.cos(p.ang)*rr;
+p.y=cyy+Math.sin(p.ang)*rr*0.38;
+continue;
+}
+if(!p.b){
+p.b=true;
+var a=Math.atan2(p.y-cyy,p.x-cx)+(Math.random()-0.5)*1.4;
+var v=3+Math.random()*7;
+p.vx=Math.cos(a)*v;p.vy=Math.sin(a)*v;
+}
+var dm;
+if(t>T2+p.dl){
+var k=0.055;
+p.vx+=(p.hx+Math.sin(t*0.0012+p.ph)*0.7-p.x)*k*f;
+p.vy+=(p.hy+Math.cos(t*0.0011+p.ph)*0.7-p.y)*k*f;
+dm=Math.pow(0.84,f);
+}else{
+dm=Math.pow(0.965,f);
+}
+p.vx*=dm;p.vy*=dm;
+if(mode!=='off'&&mx>-900){
+var dx=p.x-mx,dy=p.y-my,d2=dx*dx+dy*dy,R=mode==='scatter'?70:120;
+if(d2<R*R){
+var dist=Math.sqrt(d2)||1,s=1-dist/R;
+if(mode==='scatter'){p.vx+=dx/dist*s*s*5*f;p.vy+=dy/dist*s*s*5*f;}
+else{p.vx-=dx/dist*s*0.7*f;p.vy-=dy/dist*s*0.7*f;}
+}
+}
+p.x+=p.vx*f;p.y+=p.vy*f;
+}
+}
+function draw(){
+var th=themes[state.theme];
+ctx.fillStyle=th.bg;
+ctx.fillRect(0,0,W,H);
+for(var b=0;b<4;b++){
+ctx.fillStyle=th.cols[b];
+for(var i=0;i<parts.length;i++){
+var p=parts[i];
+if(p.c===b)ctx.fillRect(p.x,p.y,p.s,p.s);
+}
+}
+}
+function frame(now){
+var dt=Math.min(now-last,50);
+last=now;
+var f=dt/16.667;
+var t=now-t0;
+step(t,f);
+draw();
+if(!shown&&t>T2+1500)reveal();
+raf=requestAnimationFrame(frame);
+}
+function setPointer(e){mx=e.clientX;my=e.clientY;}
+cv.addEventListener('pointermove',setPointer);
+cv.addEventListener('pointerdown',setPointer);
+cv.addEventListener('pointerleave',function(){mx=-999;my=-999;});
+function pulse(){
+var cx=W/2,cyy=cy();
+parts.forEach(function(p){
+var dx=p.x-cx,dy=p.y-cyy,d=Math.sqrt(dx*dx+dy*dy)||1;
+p.vx+=dx/d*(3+Math.random()*3);
+p.vy+=dy/d*(3+Math.random()*3);
+});
+inp.value='';
+}
+go.onclick=pulse;
+inp.addEventListener('keydown',function(e){if(e.key==='Enter')pulse();});
+document.addEventListener('keydown',function(e){
+if(e.key==='/'&&document.activeElement!==inp){e.preventDefault();inp.focus();}
+if(e.key==='Escape'&&!shown){t0=performance.now()-60000;}
+});
+function applyTheme(){
+var t=themes[state.theme],s=document.documentElement.style;
+s.setProperty('--bg',t.bg);s.setProperty('--greet',t.greet);s.setProperty('--field',t.field);s.setProperty('--text',t.text);s.setProperty('--line',t.line);s.setProperty('--btn',t.btn);s.setProperty('--btntext',t.btnText);s.setProperty('--chip',t.chip);s.setProperty('--chiptext',t.chipText);
+if(parts.length)draw();
+}
+function mark(){
+document.querySelectorAll('#panel button[data-k]').forEach(function(b){
+b.className=state[b.getAttribute('data-k')]===b.getAttribute('data-v')?'on':'';
+});
+}
+document.querySelectorAll('#panel button[data-k]').forEach(function(b){
+b.onclick=function(){
+var k=b.getAttribute('data-k'),v=b.getAttribute('data-v');
+state[k]=v;
+mark();
+if(k==='theme')applyTheme();
+if(k==='density')build(shown);
+};
+});
+document.getElementById('replay').onclick=replay;
+var rt;
+window.addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(function(){build(shown);},200);});
+applyTheme();
+mark();
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){build(false);});
+</script>
+</body>
+</html>
