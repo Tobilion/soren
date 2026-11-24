@@ -46,10 +46,10 @@ tags before risky refactors).
 
 ## Decisions to make (to raise with Tobi in Phase 6.0 review)
 - [ ] **Electron version pin** (Phase 6a) — draft: latest Electron with Node >= 22.12 (needed for `node:sqlite`; VERIFIED before pin).
-- [ ] **node:sqlite vs better-sqlite3** (Phase 6c) — better-sqlite3 has a native module: packaging test on Windows required; node:sqlite noted NOT VERIFIED (Electron's bundled Node). Prefer node:sqlite if Electron version supports it.
-- [ ] **Ookla Speedtest CLI bundling** (Phase 7) — license NOT VERIFIED (no text in repo; Ookla EULA applies). Fallback: NetPulse Python engine + HTTP download/upload probes.
+- [ ] **node:sqlite vs better-sqlite3** (Phase 6c) — evidence: StudyFlash server already runs on `node:sqlite` with Node ≥ 22.13 (observed v24.18.0); Soren Electron (pinned in 6a) must be checked for `node:sqlite` support; fallback is `better-sqlite3` with a Windows packaging test.
+- [ ] **Ookla Speedtest CLI bundling** (Phase 7) — verified installed: 1.2.0.84 at `C:\Users\tobil\AppData\Local\Microsoft\WinGet\Packages\Ookla.Speedtest.CLI_Microsoft.Winget.Source_8wekyb3d8bbwe\speedtest.exe`; **license NOT VERIFIED** (no license text in NetPulse repo; Ookla distributes the CLI under Ookla's EULA — Tobi decides). Fallback: NetPulse Python byte-counter engine or HTTP download/upload probes.
 - [ ] **Chat shortcut default**: `Ctrl+Shift+Space` (from 8b prompt) — allowed as default.
-- [ ] **NetPulse launch method** — `venv\Scripts\python.exe main.py once` etc. (from README); speedtest binary auto-discovery already exists.
+- [ ] **NetPulse launch method** — `venv\Scripts\python.exe main.py serve` etc.; `console.config.json` is the Soren-console registry to import capabilities from.
 - [ ] **StudyFlash import path** — server SQLite at `server/studyflash.db` (default `DB_PATH`); verify on disk.
 
 ## Notes
