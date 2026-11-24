@@ -87,3 +87,31 @@ Same instance as `NetworkService` in `src/services/index.ts` (do NOT start a sec
 | 12 | `projects/projects.mock.ts` | workspace project scanner (fs.readdir) |
 | 13 | `search/searchProviders.mock.ts` | Soren SearchIndex (Renderer) |
 | 14 | `suggestions/homeSuggestions.mock.ts` | dynamic contextual provider (Renderer) |
+
+## 15. Data locations (verified during intake) & migration paths
+
+### Original data locations
+
+| Project | Primary data | Exact paths / formats (from audits) |
+|---|---|---|
+| Local Project Console | `data/` via `server/dataPath.js` (`CONSOLE_DATA_DIR` or repo-relative `data/`) | `data/conversations/index.json` + `data/conversations/<id>.{json,ndjson}` (sessions, per `conversationStore.js`); per-project `<project>/.console/sessions/<id>.{json,ndjson}`; other dirs: `backups/`, `telemetry/`, `users/`, `workspace-exports/`, files: `auto-start.json`, `clipboard-history.json`, `dev-urls.json`, `learned-intents.json`, `notifications.json`, `schedules.json`, `tuning.json`, `users.json`, `.cache/` |
+| NetPulse | SQLite DB beside `db.py` | `C:\Users\tobil\Desktop\Projects\netpulse\netpulse.db` (default; `NETPULSE_DB` override); tables `measurements`, `outages`, `failed_tests`, `settings`, `logger_errors`, `skipped_runs` |
+| StudyFlash | SQLite server DB + browser IndexedDB | `C:\Users\tobil\Desktop\Projects\StudyFlash\server\studyflash.db` (`DB_PATH` default; WAL `-shm`/`-wal` observed); tables `years`, `semesters`, `courses`, `topics`, `flashcards` (incl. `ease_factor REAL DEFAULT 2.5`), `review_logs`, `study_sessions`; browser IndexedDB DB `studyflash` (stores `snapshot` + `pendingReviews`) |
+
+### Soren's data locations (pinned in Phase 6a, via `app.getPath('userData')`)
+
+| Target | Notes |
+|---|---|
+| `app.getPath('userData')` root (Windows: `C:\Users\tobil\AppData\Roaming\Soren` — VERIFIED only after 6a) | single source of truth |
+| `userData/<app-id>/` per App | Paths module, used by all services (one place, verified in Phase 6a) |
+| SQLite DBs (6c) | via SQLite driver (node:sqlite or better-sqlite3 — decision in STAGE_B_PLAN) |
+
+### Migration (provenance + non-destructive, originals stay independent)
+
+| From | To | Method (Phase) |
+|---|---|---|
+| LPC `data/` + `<project>/.console/sessions/` | Soren chat history (8e) | copy → import (dry-run report → confirm); originals untouched |
+| NetPulse `netpulse.db` | `NetworkService` SQLite (7) | read from a copy → import → verify counts |
+| StudyFlash `server/studyflash.db` | `FlashcardsService` SQLite (9) | read read-only from a copy → import in one transaction; backup before |
+| Browser prototypes | Soren (6d) | JSON export → import flow, non-destructive |
+| Originals → Soren-from-old-data | — |Originals are never modified (ABSOLUTE RULE 1 of Phase 6.0) |

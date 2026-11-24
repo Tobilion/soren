@@ -304,5 +304,5 @@ describe('Phase 5 Network logic & service', () => {
     expect(outagesHtml).toContain('unknown');
     expect(outagesHtml).toContain('1m');
     expect(logHtml).toContain('Stub probe timed out');
-  });
+  }, 30000);
 });

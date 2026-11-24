@@ -51,6 +51,7 @@ tags before risky refactors).
 - [ ] **Chat shortcut default**: `Ctrl+Shift+Space` (from 8b prompt) — allowed as default.
 - [ ] **NetPulse launch method** — `venv\Scripts\python.exe main.py serve` etc.; `console.config.json` is the Soren-console registry to import capabilities from.
 - [ ] **StudyFlash import path** — server SQLite at `server/studyflash.db` (default `DB_PATH`); verify on disk.
+- [ ] **Ookla Speedtest CLI** (rewritten by Tobi during Phase 7b): **do not bundle**; detect a user-installed CLI — setting `ooklaCliPath` (Phase 7a) + auto-detect (PATH via `shutil.which`, WinGet path). Built-in fallback engine: NetPulse Python byte-counter (`live_sampler.py`) or HTTP download/upload probes against configurable endpoints (`fallbackEngine` setting). Defaults: auto-detect on (no setting).
 
 ## Notes
 - All Stage A mocks stay as-is until swapped; audits at end of each phase.
