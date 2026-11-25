@@ -38,10 +38,10 @@ describe('storage IPC channels (Phase 6c)', () => {
     const fake = makeFakeIpcMain();
     registerStorageIpcHandlers(createElectronStorage(store), { ipcMain: fake });
 
-    const setResult = await invoke(fake, 'storage:set', { key: 'ipc:1', value: { n: 7 } });
+    const setResult = await invoke(fake, 'storage:set', { key: 'notes:ipc-1', value: { n: 7 } });
     expect(setResult).toEqual({ ok: true, value: undefined });
 
-    const getResult = await invoke(fake, 'storage:get', { key: 'ipc:1' });
+    const getResult = await invoke(fake, 'storage:get', { key: 'notes:ipc-1' });
     expect(getResult).toEqual({ ok: true, value: { n: 7 } });
   });
 

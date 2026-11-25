@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/__tests__/**/*.test.ts'],
+    // Repo convention: colocated test files (e.g. src/core/storage/keys.test.ts).
+    include: ['src/**/*.test.ts'],
   },
 });
