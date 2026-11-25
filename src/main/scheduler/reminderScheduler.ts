@@ -25,6 +25,8 @@ export interface ReminderSchedulerOptions {
   pollMs?: number;
   /** Native notification sender; overridable in tests. */
   sendNotification?: (item: ReminderItem) => void;
+  /** Native notification click (item fired). */
+  onNotificationClick?: (item: ReminderItem) => void;
   /** Called with missed reminders on startup (app was closed while due). */
   onMissed?: (items: ReminderItem[]) => void;
   /** Called when a reminder fires (after notification). */
@@ -52,6 +54,7 @@ export function startReminderScheduler(
 
   const sendNotification = options.sendNotification ?? ((item: ReminderItem) => {
     const notification = new Notification({ title: item.title });
+    notification.on('click', () => options.onNotificationClick?.(item));
     notification.show();
   });
 

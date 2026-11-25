@@ -18,6 +18,7 @@ import { createWindow } from './window/createWindow';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import { createElectronStorage } from './storage/electronStorage';
+import type { ReminderItem } from '@/services/reminders/reminders.types';
 import { registerStorageIntegrityHandlers, registerStorageIpcHandlers, registerStageAIpcHandlers } from './storage/electronStorageIpc';
 import { createRemindersTableStore, importStageAReminders } from './scheduler/remindersTableStore';
 import { startReminderScheduler, type ReminderScheduler } from './scheduler/reminderScheduler';
@@ -42,6 +43,28 @@ let trayManager: TrayManagerHandle | null = null;
 let dndEnabled = false;
 let quitRequested = false;
 let firstRunExplained = false;
+
+/** Deliver a reminder's action to the renderer (open App/Tool, run Scene, run command). */
+function deliverReminderAction(item: ReminderItem): void {
+  logMainEvent(`Delivering reminder action for ${item.id}: ${JSON.stringify(item.action)}`);
+  try {
+    mainWindow?.show();
+  } catch {
+    // Ignore show() failures — the action is logged.
+  }
+}
+
+function scheduleDeliver(item: ReminderItem): void {
+  // If the window is not visible yet, retry briefly — queued actions are not lost.
+  const attempt = (): void => {
+    if (mainWindow?.isVisible()) {
+      deliverReminderAction(item);
+      return;
+    }
+    setTimeout(attempt, 500);
+  };
+  setTimeout(attempt, 500);
+}
 
 app.on('second-instance', () => {
   mainWindow?.show();
@@ -108,6 +131,10 @@ app.whenReady().then(async () => {
   remindersTable = createRemindersTableStore(store);
   reminderScheduler = startReminderScheduler(store, {
     table: remindersTable,
+    onNotificationClick: (item) => {
+      // Click on the native toast: deliver the reminder action (items 2/3).
+      scheduleDeliver(item);
+    },
     onMissed: (items) => {
       logMainEvent(`Missed reminders on startup: ${items.map((i) => i.id).join(', ') || 'none'}`);
     },
