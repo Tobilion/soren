@@ -10,9 +10,10 @@
 // Phase 6c additions: real SQLite-backed StorageService (`storage/soren.db`,
 // node:sqlite — verified in Electron 45.4.1), exposed over the typed IPC bridge.
 
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
-import { startCrashLogging } from './crash/crashLogging';
+import { startCrashLogging, logMainEvent } from './crash/crashLogging';
+import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
 import { createWindow } from './window/createWindow';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
 import { SqliteStore } from '@/core/storage/sqliteStore';
@@ -37,25 +38,29 @@ app.on('second-instance', () => {
   mainWindow?.focus();
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Single source of truth for app data dirs — set before any service reads a path.
   setElectronUserData(app.getPath('userData'));
   startCrashLogging();
 
   // 6c: real SQLite storage + typed IPC bridge (storage:get/set/remove/keys/clear).
-  // A corrupt or unreadable database is reported before the window opens instead of
-  // crashing the main process; recovery tooling lands with the backup feature (6g+).
+  // A corrupt or unreadable database shows a recovery dialog first (corrupt files are
+  // moved aside as `*.corrupt-<timestamp>`); full details in docs/STORAGE.md.
   const databaseFile = resolveAppDataPath('storage/soren.db').resolved;
   try {
     store = SqliteStore.open(databaseFile);
     registerStorageIpcHandlers(createElectronStorage(store));
-  } catch (error) {
-    dialog.showErrorBox(
-      'Soren could not open its database',
-      `${(error as Error).message}\n\nDatabase: ${databaseFile}`,
-    );
-    app.quit();
-    return;
+  } catch {
+    const decision: RecoveryDecision = await recoverDatabase(databaseFile);
+    if (decision === 'restored') {
+      store = SqliteStore.open(databaseFile);
+    } else if (decision === 'fresh') {
+      store = SqliteStore.open(databaseFile);
+    } else {
+      logMainEvent('Recovery canceled; shutting down.');
+      app.quit();
+      return;
+    }
   }
 
   const { x, y, width, height } = readWindowState();

@@ -20,9 +20,9 @@ beforeEach(async () => {
   await storage.clear('layout:');
 });
 
-const expectInvalid = async (result: { ok: boolean }) => {
+const expectInvalid = async (result: { ok: boolean; error?: { code: string } }) => {
   expect(result.ok).toBe(false);
-  if (!result.ok) expect(result.error.code).toBe('INVALID');
+  if (!result.ok) expect(result.error?.code).toBe('INVALID');
 };
 
 describe('ElectronStorageService (Phase 6c)', () => {

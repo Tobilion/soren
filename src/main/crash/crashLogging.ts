@@ -64,3 +64,8 @@ export function startCrashLogging(): void {
     append(`[main] child-process-gone ${JSON.stringify(details)}`);
   });
 }
+
+/** Append an informational line to the main-process crash log. Never throws. */
+export function logMainEvent(line: string): void {
+  append(`[main] ${line}`);
+}

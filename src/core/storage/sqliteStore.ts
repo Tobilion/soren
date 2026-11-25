@@ -111,6 +111,32 @@ export class SqliteStore {
     return (row?.integrity_check ?? 'unknown').toString();
   }
 
+  /**
+   * Non-throwing validity check for a database file. Uses `quick_check` (fast; full
+   * `integrity_check` on demand from Settings — `SqliteStore.open` runs the full
+   * check at startup). Returns false for missing, unreadable or corrupt files.
+   */
+  static isValidDatabaseFile(file: string): boolean {
+    let db: DatabaseSync;
+    try {
+      db = new DatabaseSync(file);
+    } catch {
+      return false;
+    }
+    try {
+      const row = db.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
+      return (row?.quick_check ?? '').trim().toLowerCase() === 'ok';
+    } catch {
+      return false;
+    } finally {
+      try {
+        db.close();
+      } catch {
+        // Ignore close errors; the validity answer is already known.
+      }
+    }
+  }
+
   version(): number {
     const row = this.handle().prepare('PRAGMA user_version').get() as
       | { user_version?: number }
