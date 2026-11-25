@@ -19,6 +19,7 @@ import { readWindowState, saveWindowState, setMainWindow } from './window/window
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import { createElectronStorage } from './storage/electronStorage';
 import { registerStorageIntegrityHandlers, registerStorageIpcHandlers, registerStageAIpcHandlers } from './storage/electronStorageIpc';
+import { createRemindersTableStore, importStageAReminders } from './scheduler/remindersTableStore';
 import { startReminderScheduler, type ReminderScheduler } from './scheduler/reminderScheduler';
 import { registerSchedulerIpcHandlers } from './scheduler/remindersIpc';
 import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
@@ -35,6 +36,7 @@ if (!gotTheLock) {
 
 let mainWindow: BrowserWindow | null = null;
 let store: SqliteStore | null = null;
+let remindersTable: ReturnType<typeof createRemindersTableStore> | null = null;
 let reminderScheduler: ReminderScheduler | null = null;
 let trayManager: TrayManagerHandle | null = null;
 let dndEnabled = false;
@@ -103,7 +105,9 @@ app.whenReady().then(async () => {
 
   // 6e: real scheduler (reminders table) + tray icon (menu: Open, Quick capture,
   // Do-not-disturb, Quit) + close-to-tray.
+  remindersTable = createRemindersTableStore(store);
   reminderScheduler = startReminderScheduler(store, {
+    table: remindersTable,
     onMissed: (items) => {
       logMainEvent(`Missed reminders on startup: ${items.map((i) => i.id).join(', ') || 'none'}`);
     },
@@ -114,7 +118,10 @@ app.whenReady().then(async () => {
       }
     },
   });
-  registerSchedulerIpcHandlers(reminderScheduler);
+  registerSchedulerIpcHandlers(reminderScheduler, remindersTable);
+  // Item 2: import Stage A `reminders.v1` into the table (idempotent, dedupes by id).
+  const stageAReminders = await importStageAReminders(createElectronStorage(store), remindersTable);
+  if (stageAReminders.ok) logMainEvent('Imported Stage A reminders into the table.');
 
   trayManager = createTrayManager({
     onOpen: () => {

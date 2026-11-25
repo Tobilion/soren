@@ -5,17 +5,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { SqliteStore } from '@/core/storage/sqliteStore';
+import { createElectronStorage } from '@/main/storage/electronStorage';
+import { createRemindersTableStore, importStageAReminders, type RemindersTableStore } from '../remindersTableStore';
 import type { ReminderItem } from '@/services/reminders/reminders.types';
-import { createRemindersTableStore } from '../remindersTableStore';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soren-reminders-table-'));
 const store = SqliteStore.open(path.join(dir, 'soren.db'));
-const table = createRemindersTableStore(store);
+const storage = createElectronStorage(store);
+const table: RemindersTableStore = createRemindersTableStore(store);
 
 const base = { dueAt: 1_700_000_000_000, createdAt: 1_699_999_000_000, updatedAt: 1_700_000_000_000 };
 
 function makeItem(id: string, overrides: Partial<ReminderItem> = {}): ReminderItem {
   return { id, title: `Reminder ${id}`, ...base, ...overrides } as ReminderItem;
+}
+
+async function seedStageA(items: ReminderItem[]): Promise<void> {
+  await storage.set('reminders.v1', { version: 1, reminders: items });
 }
 
 describe('RemindersTableStore (Phase 6e)', () => {
@@ -44,5 +50,28 @@ describe('RemindersTableStore (Phase 6e)', () => {
     expect(() =>
       table.saveAll([{ ...makeItem('bad'), title: '' } as unknown as ReminderItem]),
     ).toThrow();
+  });
+
+  it('importStageAReminders: imports Stage A snapshot into the table, dedupes on re-import', async () => {
+    await seedStageA([makeItem('imported-1'), makeItem('imported-2')]);
+    const result = await importStageAReminders(storage, table);
+    expect(result.ok).toBe(true);
+
+    const imported = table.listAll().filter((i) => i.id.startsWith('imported-'));
+    expect(imported.map((i) => i.id).sort()).toEqual(['imported-1', 'imported-2']);
+
+    // Idempotent: importing again keeps exactly one row per id.
+    const again = await importStageAReminders(storage, table);
+    expect(again.ok).toBe(true);
+    expect(table.listAll().filter((i) => i.id.startsWith('imported-')).map((i) => i.id).sort()).toEqual([
+      'imported-1',
+      'imported-2',
+    ]);
+  });
+
+  it('importStageAReminders: returns ok(false) when there is no Stage A snapshot', async () => {
+    await storage.set('reminders.v1', null);
+    const result = await importStageAReminders(storage, table);
+    expect(result.ok && result.value).toBe(false);
   });
 });

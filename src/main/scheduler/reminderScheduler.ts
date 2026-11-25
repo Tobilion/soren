@@ -19,6 +19,8 @@ import { logMainEvent } from '../crash/crashLogging';
 import { createRemindersTableStore } from './remindersTableStore';
 
 export interface ReminderSchedulerOptions {
+  /** Table store backing the reminders (defaults to a new one on `store`). */
+  table?: ReturnType<typeof createRemindersTableStore>;
   /** Tick interval in ms (default 30_000). */
   pollMs?: number;
   /** Native notification sender; overridable in tests. */
@@ -42,7 +44,7 @@ export function startReminderScheduler(
   store: SqliteStore,
   options: ReminderSchedulerOptions = {},
 ): ReminderScheduler {
-  const table = createRemindersTableStore(store);
+  const table = options.table ?? createRemindersTableStore(store);
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS;
   const missed: ReminderItem[] = [];
   let timer: NodeJS.Timeout | null = null;

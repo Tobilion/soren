@@ -157,8 +157,29 @@ export function migrateLegacyReminderSnapshot(snapshot: RemindersSnapshot): {
   };
 }
 
+// Renderer-facing adapter for the main-process reminders table (Phase 6e, item 2).
+// When the Electron preload is present, all reads/writes go over IPC
+// (`scheduler:reminders` / `scheduler:save`) — the table is the single source of
+// truth. When absent (tests, Stage A), falls back to the StorageService `reminders.v1` blob.
+interface RemindersTableClient {
+  getReminders(): Promise<ReminderItem[]>;
+  saveReminders(items: ReminderItem[]): Promise<unknown>;
+}
+
+function getSorenTableClient(): RemindersTableClient | null {
+  if (typeof window === 'undefined' || !window.soren) return null;
+  return {
+    getReminders: () => window.soren.invoke('scheduler:reminders', {}),
+    saveReminders: (items) => window.soren.invoke('scheduler:save', { items }),
+  };
+}
+
 export class MockRemindersService implements RemindersService {
-  constructor(private readonly getStorage: () => StorageService) {}
+  private readonly tableClient: RemindersTableClient | null;
+
+  constructor(private readonly getStorage: () => StorageService) {
+    this.tableClient = getSorenTableClient();
+  }
 
   async loadAll(): Promise<Result<RemindersSnapshot>> {
     const controls = getMockControls();
@@ -185,6 +206,14 @@ export class MockRemindersService implements RemindersService {
       return ok({ version: 1, reminders: [] });
     }
 
+    if (this.tableClient) {
+      const items = await this.tableClient.getReminders();
+      return ok({ version: 1, reminders: items });
+    }
+    return this.loadAllLegacy();
+  }
+
+  private async loadAllLegacy(): Promise<Result<RemindersSnapshot>> {
     const res = await this.getStorage().get<unknown>(STORAGE_KEYS.REMINDERS);
     if (!res.ok) {
       return err(res.error);
@@ -215,6 +244,10 @@ export class MockRemindersService implements RemindersService {
         message: 'Unable to persist reminders (simulated save failure).',
         retryable: true,
       });
+    }
+    if (this.tableClient) {
+      await this.tableClient.saveReminders(snapshot.reminders);
+      return ok(undefined);
     }
     return this.getStorage().set(STORAGE_KEYS.REMINDERS, snapshot);
   }

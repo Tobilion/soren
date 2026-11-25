@@ -1,11 +1,15 @@
-// Reminders table store (Phase 6e) — the real reminders table in the Soren database.
+// Reminders table store (Phase 6e, item 2) — the real reminders table in the Soren database.
 //
-// Uses the shared `SqliteStore` engine. Durable copies of reminders that were
-// exported to the KV tier (`reminders.v1`) are written here by the scheduler flow
-// later; nothing is stored in two places (see docs/STORAGE.md).
+// Uses the shared `SqliteStore` engine. The Reminders App (renderer) reads and writes
+// this table over IPC (`scheduler:reminders` / `scheduler:save`) — the KV `reminders.v1`
+// blob is no longer a write path (see `importStageAReminders` below).
 
+import { ok, err, type Result } from '@/contract/result';
 import { SqliteStore } from '@/core/storage/sqliteStore';
-import { ReminderItemSchema, type ReminderItem } from '@/services/reminders/reminders.types';
+import type { StorageService } from '@/contract/services';
+import { ReminderItemSchema, RemindersSnapshotSchema, type ReminderItem, type RemindersSnapshot } from '@/services/reminders/reminders.types';
+
+export const REMINDERS_KV_KEY = 'reminders.v1';
 
 const REMINDERS_TABLE_MIGRATION = {
   version: 2,
@@ -24,8 +28,10 @@ const REMINDERS_TABLE_MIGRATION = {
 } as const;
 
 export function createRemindersTableStore(store: SqliteStore): {
-  /** Uncompleted reminders, oldest first. */
+  /** Uncompleted reminders, oldest dueAt first. */
   listPending: () => ReminderItem[];
+  /** All reminders (incl. completed). */
+  listAll: () => ReminderItem[];
   /** Replace all uncompleted reminders (transactional; never deletes completed rows). */
   saveAll: (items: ReminderItem[]) => void;
 } {
@@ -43,24 +49,31 @@ export function createRemindersTableStore(store: SqliteStore): {
     updatedAt: number;
   };
 
+  const toItem = (row: ReminderRow): ReminderItem =>
+    ReminderItemSchema.parse({
+      id: row.id,
+      title: row.title,
+      dueAt: row.dueAt,
+      repeat: JSON.parse(row.repeat) as ReminderItem['repeat'],
+      completedAt: row.completedAt ?? null,
+      firedAt: row.firedAt ?? null,
+      missed: row.missed === 1,
+      createdAt: row.createdAt ?? row.updatedAt,
+      updatedAt: row.updatedAt,
+    });
+
   return {
     listPending(): ReminderItem[] {
       const rows = store.all<ReminderRow>(
         'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, createdAt, updatedAt FROM reminders WHERE completedAt IS NULL ORDER BY dueAt ASC, id ASC',
       );
-      return rows.map((row) =>
-        ReminderItemSchema.parse({
-          id: row.id,
-          title: row.title,
-          dueAt: row.dueAt,
-          repeat: JSON.parse(row.repeat) as ReminderItem['repeat'],
-          completedAt: row.completedAt ?? null,
-          firedAt: row.firedAt ?? null,
-          missed: row.missed === 1,
-          createdAt: row.createdAt ?? row.updatedAt,
-          updatedAt: row.updatedAt,
-        }),
+      return rows.map(toItem);
+    },
+    listAll(): ReminderItem[] {
+      const rows = store.all<ReminderRow>(
+        'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, createdAt, updatedAt FROM reminders ORDER BY updatedAt DESC',
       );
+      return rows.map(toItem);
     },
 
     saveAll(items: ReminderItem[]): void {
@@ -96,3 +109,34 @@ export function createRemindersTableStore(store: SqliteStore): {
     },
   };
 }
+
+/**
+ * Import Stage A (browser prototype) `reminders.v1` into the real table (Phase 6e, item 2).
+ * Returns ok(true) when the snapshot was imported, ok(false) when it was already imported
+ * (idempotent on duplicate imports: the table is keyed by reminder id).
+ */
+export async function importStageAReminders(
+  storage: StorageService,
+  table: RemindersTableStore,
+): Promise<Result<boolean>> {
+  const res = await storage.get(REMINDERS_KV_KEY);
+  if (!res.ok) return res;
+  if (res.value === null) return ok(false);
+  const parsed = RemindersSnapshotSchema.safeParse(res.value);
+  if (!parsed.success) {
+    return err({
+      code: 'INVALID',
+      message: `Stage A ${REMINDERS_KV_KEY} is not a valid reminders snapshot.`,
+      retryable: false,
+    });
+  }
+  const snapshot: RemindersSnapshot = parsed.data;
+  const existing = new Set(table.listAll().map((item) => item.id));
+  const newItems = snapshot.reminders.filter((item) => !existing.has(item.id));
+  if (newItems.length > 0) {
+    table.saveAll([...table.listAll(), ...newItems]);
+  }
+  return ok(true);
+}
+
+export type RemindersTableStore = ReturnType<typeof createRemindersTableStore>;
