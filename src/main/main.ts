@@ -10,7 +10,7 @@
 // Phase 6c additions: real SQLite-backed StorageService (`storage/soren.db`,
 // node:sqlite — verified in Electron 45.4.1), exposed over the typed IPC bridge.
 
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
@@ -18,7 +18,10 @@ import { createWindow } from './window/createWindow';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import { createElectronStorage } from './storage/electronStorage';
-import { registerStorageIpcHandlers, registerStorageIntegrityHandlers, registerStageAIpcHandlers } from './storage/electronStorageIpc';
+import { registerStorageIntegrityHandlers, registerStorageIpcHandlers, registerStageAIpcHandlers } from './storage/electronStorageIpc';
+import { startReminderScheduler, type ReminderScheduler } from './scheduler/reminderScheduler';
+import { registerSchedulerIpcHandlers } from './scheduler/remindersIpc';
+import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
@@ -32,6 +35,11 @@ if (!gotTheLock) {
 
 let mainWindow: BrowserWindow | null = null;
 let store: SqliteStore | null = null;
+let reminderScheduler: ReminderScheduler | null = null;
+let trayManager: TrayManagerHandle | null = null;
+let dndEnabled = false;
+let quitRequested = false;
+let firstRunExplained = false;
 
 app.on('second-instance', () => {
   mainWindow?.show();
@@ -73,9 +81,69 @@ app.whenReady().then(async () => {
   mainWindow = createWindow({ x, y, width, height });
   setMainWindow(mainWindow);
   saveWindowState(mainWindow);
+
+  // Close-to-tray: prevent the default close and keep Soren running via the tray.
+  const win = mainWindow;
+  win.on('close', (event) => {
+    if (quitRequested) return;
+    if (trayManager?.closeToTrayEnabled()) {
+      event.preventDefault();
+      win.hide();
+      if (!firstRunExplained) {
+        firstRunExplained = true;
+        void dialog.showMessageBox({
+          type: 'info',
+          title: 'Soren is now in the tray',
+          message: 'Soren runs in the background and can notify you while closed.',
+          buttons: ['OK'],
+        });
+      }
+    }
+  });
+
+  // 6e: real scheduler (reminders table) + tray icon (menu: Open, Quick capture,
+  // Do-not-disturb, Quit) + close-to-tray.
+  reminderScheduler = startReminderScheduler(store, {
+    onMissed: (items) => {
+      logMainEvent(`Missed reminders on startup: ${items.map((i) => i.id).join(', ') || 'none'}`);
+    },
+    onFire: () => {
+      if (dndEnabled) {
+        logMainEvent('Reminder suppressed by Do-not-disturb.');
+        return;
+      }
+    },
+  });
+  registerSchedulerIpcHandlers(reminderScheduler);
+
+  trayManager = createTrayManager({
+    onOpen: () => {
+      mainWindow?.show();
+      mainWindow?.focus();
+    },
+    onQuickCapture: () => {
+      mainWindow?.show();
+    },
+    onDoNotDisturb: () => {
+      dndEnabled = !dndEnabled;
+      trayManager?.refreshMenu();
+    },
+    onQuit: () => app.quit(),
+    closeToTrayEnabled: true,
+    isDndEnabled: () => dndEnabled,
+  });
+});
+
+// Closing the window goes to the tray (close-to-tray) unless quitting via tray/app.quit().
+app.on('before-quit', () => {
+  quitRequested = true;
 });
 
 app.on('will-quit', () => {
+  trayManager?.destroy();
+  trayManager = null;
+  reminderScheduler?.stop();
+  reminderScheduler = null;
   store?.close();
   store = null;
 });
