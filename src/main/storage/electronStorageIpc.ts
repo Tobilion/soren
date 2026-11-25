@@ -12,6 +12,14 @@ import type { Permission } from '@/contract/permissions';
 import type { StorageService } from '@/contract/services';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import { registerIpcHandlers } from '../ipc/ipcMainBridge';
+import {
+  exportStageA,
+  dryRunStageA,
+  importStageA,
+  StageAExportSchema,
+  type StageAExport,
+} from './stageAImport';
+import { stageADryRunSchema, stageAImportResultSchema } from '@/contract/stageA';
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -145,6 +153,62 @@ export function registerStorageIntegrityHandlers(
         const result = store.integrityCheck();
         return { result, durationMs: Date.now() - startedAt };
       },
+    },
+    { ipcMain: options.ipcMain, appPermissions: new Set<Permission>(['storage']) },
+  );
+}
+
+/**
+ * Stage A (browser prototype) export/import channels (Phase 6d).
+ * The export result is validated with `StageAExportSchema` (input and response).
+ */
+export function registerStageAIpcHandlers(
+  storage: StorageService,
+  options: StorageIpcOptions = {},
+): void {
+  const stageAInput = z.object({});
+  declareChannel('storage:stageA:export', stageAInput, {
+    permissions: ['storage'],
+    response: StageAExportSchema,
+    purpose: 'Export all `soren:*` keys as a Stage A JSON snapshot.',
+  });
+  declareChannel(
+    'storage:stageA:dryrun',
+    z.object({ data: StageAExportSchema }),
+    {
+      permissions: ['storage'],
+      response: stageADryRunSchema,
+      purpose: 'Dry-run a Stage A export (counts, duplicates, anomalies).',
+    },
+  );
+  declareChannel(
+    'storage:stageA:import',
+    z.object({ data: StageAExportSchema }),
+    {
+      permissions: ['storage'],
+      response: stageAImportResultSchema,
+      purpose: 'Import a Stage A export (non-destructive, idempotent).',
+    },
+  );
+
+  registerIpcHandlers(
+    {
+      'storage:stageA:export': async () => {
+        const res = await exportStageA(storage);
+        if (!res.ok) throw new Error(res.error.message);
+        return res.value;
+      },
+      'storage:stageA:dryrun': handle(async (input: { data: StageAExport }) => dryRunStageA(input.data)),
+      'storage:stageA:import': handle(async (input: { data: StageAExport }) => {
+        const { dryRun, imported, anomalies } = await importStageA(storage, input.data);
+        // Post-import verification: dry-run count must equal the number written.
+        const missing: string[] = [];
+        for (const entry of dryRun.entries) {
+          const read = await storage.get(entry.key);
+          if (!read.ok) missing.push(entry.key);
+        }
+        return { dryRun, imported, missing, anomalies };
+      }),
     },
     { ipcMain: options.ipcMain, appPermissions: new Set<Permission>(['storage']) },
   );

@@ -32,6 +32,8 @@ export const STORAGE_KEY_NAMESPACES: readonly string[] = [
   'timers',
   'network',
   'console',
+  // Stage A (localStorage) keys use the `soren:` prefix; Soren keys are namespace-free.
+  'soren',
 ];
 
 const KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/;

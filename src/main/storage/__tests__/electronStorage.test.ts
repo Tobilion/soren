@@ -89,7 +89,7 @@ describe('ElectronStorageService (Phase 6c)', () => {
 
 describe('ElectronStorageService hardening (fixes in 6c)', () => {
   it('rejects keys outside the allowed namespaces', async () => {
-    for (const key of ['no:key', 'soren:key', '__proto__', 'a b']) {
+    for (const key of ['legacy:key', 'future:key', '__proto__', 'a b']) {
       await expectInvalid(await storage.set(key, 1));
       await expectInvalid(await storage.get(key));
       await expectInvalid(await storage.remove(key));

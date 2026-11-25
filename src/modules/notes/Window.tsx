@@ -5,6 +5,7 @@ import { registerWindowCloseGuard } from '@/core/windowCloseGuard';
 import { useMockControlsStore } from '@/services/mockControls/mockControls.store';
 import { Button, EmptyState, ErrorState, Skeleton } from '@/ui/primitives';
 import { buildBacklinkIndex, filterAndSortNotes } from './logic';
+import type { StageAExport, StageAImportResult } from '@/contract/stageA';
 import { NotesEditorPane } from './NotesEditorPane';
 import { NotesFolderTree } from './NotesFolderTree';
 import { NotesListPane } from './NotesListPane';
@@ -22,6 +23,7 @@ export function NotesWindow({
   const [containerWidth, setContainerWidth] = React.useState(960);
   const [mobilePane, setMobilePane] = React.useState<'folders' | 'list' | 'editor'>('list');
   const [closePromptOpen, setClosePromptOpen] = React.useState(false);
+  const [stageAStatus, setStageAStatus] = React.useState<string | null>(null);
 
   const notesFaultMode = useMockControlsStore((m) => m.notesFaultMode);
   const prevFaultRef = React.useRef(notesFaultMode);
@@ -58,6 +60,38 @@ export function NotesWindow({
       setMobilePane('editor');
     });
   }, [selectNote]);
+
+  // Stage A (browser prototype) data: export/import via the typed IPC API (storage:stageA:*).
+  const handleExportStageA = async (): Promise<void> => {
+    setStageAStatus('Exporting Stage A data…');
+    try {
+      const res = await window.soren.invoke<StageAExport>('storage:stageA:export', {});
+      const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `soren-stageA-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setStageAStatus(`Exported ${res.entries.length} entries.`);
+    } catch (error) {
+      setStageAStatus(`Export failed: ${(error as Error).message}`);
+    }
+  };
+
+  const handleImportStageA = async (file: File): Promise<void> => {
+    setStageAStatus('Reading Stage A export…');
+    try {
+      const data = JSON.parse(await file.text());
+      const res = await window.soren.invoke<StageAImportResult>('storage:stageA:import', { data });
+      const anomalies = res.anomalies?.length ? `, ${res.anomalies.length} anomalies` : '';
+      setStageAStatus(`Imported ${res.imported} entries${anomalies}.`);
+    } catch (error) {
+      setStageAStatus(`Import failed: ${(error as Error).message}`);
+    }
+  };
 
   React.useEffect(() => {
     return registerWindowCloseGuard(windowId, () => {
@@ -147,7 +181,14 @@ export function NotesWindow({
         }}
         onSetViewMode={s.setViewMode}
         onRetrySave={() => void s.flushSave()}
+        onExportStageA={() => void handleExportStageA()}
+        onImportStageA={(file) => void handleImportStageA(file)}
       />
+      {stageAStatus && (
+        <div className="px-3 py-1 text-xs text-[var(--text-muted)] shrink-0" data-testid="notes-stagea-status">
+          {stageAStatus}
+        </div>
+      )}
 
       {isNarrow && s.viewMode === 'list' && !isTrulyEmpty && (
         <div

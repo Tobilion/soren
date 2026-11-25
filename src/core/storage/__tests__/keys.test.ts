@@ -33,7 +33,7 @@ describe('storageKeyViolation (Phase 6c fixes)', () => {
   });
 
   it('rejects namespaces outside the allowlist', () => {
-    expect(storageKeyViolation('soren:key')).toMatch(/not in the allowed namespaces/);
+    expect(storageKeyViolation('legacy:key')).toMatch(/not in the allowed namespaces/);
     expect(storageKeyViolation('unknown.key')).toMatch(/not in the allowed namespaces/);
   });
 
