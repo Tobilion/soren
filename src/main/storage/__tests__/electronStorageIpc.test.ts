@@ -10,7 +10,7 @@ import { SqliteStore } from '@/core/storage/sqliteStore';
 import type { StorageService } from '@/contract/services';
 import { ok } from '@/contract/result';
 import { createElectronStorage } from '../electronStorage';
-import { registerStorageIpcHandlers } from '../electronStorageIpc';
+import { registerStorageIntegrityHandlers, registerStorageIpcHandlers } from '../electronStorageIpc';
 
 class FakeIpcMain {
   handlers = new Map<string, (event: unknown, input: unknown) => Promise<unknown>>();
@@ -68,5 +68,19 @@ describe('storage IPC channels (Phase 6c)', () => {
     registerStorageIpcHandlers(brokenService, { ipcMain: fake });
 
     await expect(invoke(fake, 'storage:get', { key: 'any' })).rejects.toThrow('Invalid output');
+  });
+});
+
+describe('storage:integrity channel (on-demand, Phase 6c fix)', () => {
+  it('returns { result, durationMs }', async () => {
+    const fake = makeFakeIpcMain();
+    const store = SqliteStore.open(path.join(os.tmpdir(), 'soren-integrity-test.db'));
+    try {
+      registerStorageIntegrityHandlers(store, { ipcMain: fake });
+      const result = await invoke(fake, 'storage:integrity', {});
+      expect(result).toMatchObject({ result: expect.any(String), durationMs: expect.any(Number) });
+    } finally {
+      store.close();
+    }
   });
 });

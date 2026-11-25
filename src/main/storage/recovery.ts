@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, dialog, shell } from 'electron';
+import { dialog, shell } from 'electron';
 import { logMainEvent } from '../crash/crashLogging';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 
@@ -41,7 +41,7 @@ function corruptStamp(): string {
  */
 export function collectValidMigrationBackups(databaseFile: string): RecoveryBackup[] {
   const dir = path.dirname(databaseFile);
-  let names: string[] = [];
+  let names: string[];
   try {
     names = fs.readdirSync(dir);
   } catch {

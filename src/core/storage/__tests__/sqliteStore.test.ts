@@ -168,4 +168,26 @@ describe('SqliteStore (Phase 6c)', () => {
     local.close();
     expect(() => local.get('SELECT 1')).toThrow('closed');
   });
+
+  it('touches an unclean marker on open and clears it on close', () => {
+    const file = path.join(dir, 'marker.db');
+    const local = SqliteStore.open(file);
+    const marker = SqliteStore.uncleanMarkerPath(file);
+    expect(fs.existsSync(marker)).toBe(true);
+    local.close();
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it('hadUncleanShutdown is true when the previous process did not close the database', () => {
+    const file = path.join(dir, 'unclean.db');
+    const first = SqliteStore.open(file);
+    const second = SqliteStore.open(file);
+    expect(first.hadUncleanShutdown).toBe(false);
+    expect(second.hadUncleanShutdown).toBe(true);
+    second.close();
+    const third = SqliteStore.open(file);
+    expect(third.hadUncleanShutdown).toBe(false);
+    third.close();
+    first.close();
+  });
 });

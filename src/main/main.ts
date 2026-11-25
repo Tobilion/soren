@@ -18,7 +18,7 @@ import { createWindow } from './window/createWindow';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import { createElectronStorage } from './storage/electronStorage';
-import { registerStorageIpcHandlers } from './storage/electronStorageIpc';
+import { registerStorageIpcHandlers, registerStorageIntegrityHandlers } from './storage/electronStorageIpc';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
@@ -50,6 +50,10 @@ app.whenReady().then(async () => {
   try {
     store = SqliteStore.open(databaseFile);
     registerStorageIpcHandlers(createElectronStorage(store));
+    registerStorageIntegrityHandlers(store);
+    if (store.hadUncleanShutdown) {
+      logMainEvent('Previous shutdown was unclean; full integrity_check ran on open.');
+    }
   } catch {
     const decision: RecoveryDecision = await recoverDatabase(databaseFile);
     if (decision === 'restored') {

@@ -12,7 +12,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-
 export interface StoreMigration {
   /** Monotonically increasing version; applied in ascending order. */
   version: number;
@@ -33,11 +32,32 @@ export class SqliteStore {
   readonly file: string;
   private db: DatabaseSync | null;
   private closed = false;
+  private uncleanMarker: string;
+  private uncleanFlag = false;
+
+  /** Path of the unclean-shutdown marker file for a database file. */
+  static uncleanMarkerPath(file: string): string {
+    return `${file}.unclean`;
+  }
 
   private constructor(file: string) {
     this.file = file;
+    this.uncleanMarker = SqliteStore.uncleanMarkerPath(file);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
+  }
+
+  /** True when the previous process exited without calling `close()` (for Settings-driven full integrity checks). */
+  get hadUncleanShutdown(): boolean {
+    return this.uncleanFlag;
+  }
+
+  private touchUncleanMarker(): void {
+    try {
+      fs.writeFileSync(this.uncleanMarker, String(Date.now()));
+    } catch {
+      // Marker failure must not break open.
+    }
   }
 
   static open(file: string): SqliteStore {
@@ -46,9 +66,22 @@ export class SqliteStore {
       store.exec('PRAGMA journal_mode = WAL');
       store.exec('PRAGMA busy_timeout = 5000');
       store.exec('PRAGMA foreign_keys = ON');
-      const integrity = store.integrityCheck();
-      if (integrity !== 'ok') {
-        throw new Error(`SQLITE_CORRUPT: integrity_check=${integrity}`);
+      // Fast check on every launch; full `integrity_check` runs when the previous
+      // process exited uncleanly or on demand from Settings (see `storage:integrity`).
+      const quick = store.handle().prepare('PRAGMA quick_check').get() as
+        | { quick_check?: string }
+        | undefined;
+      if ((quick?.quick_check ?? '').toLowerCase() !== 'ok') {
+        throw new Error(`SQLITE_CORRUPT: quick_check=${quick?.quick_check ?? 'unknown'}`);
+      }
+      const unclean = fs.existsSync(store.uncleanMarker);
+      store.touchUncleanMarker();
+      store.uncleanFlag = unclean;
+      if (unclean) {
+        const integrity = store.integrityCheck();
+        if (integrity !== 'ok') {
+          throw new Error(`SQLITE_CORRUPT: integrity_check=${integrity}`);
+        }
       }
       return store;
     } catch (error) {
@@ -58,7 +91,6 @@ export class SqliteStore {
       });
     }
   }
-
   private handle(): DatabaseSync {
     if (!this.db || this.closed) throw new Error(`SQLite database is closed: ${this.file}`);
     return this.db;
@@ -167,7 +199,8 @@ export class SqliteStore {
     }
     let previous = this.version();
     for (const migration of ordered) {
-      if (migration.version <= previous) continue;      this.backup(`${this.file}.migrate-v${migration.version}.bak`);
+      if (migration.version <= previous) continue;
+      this.backup(`${this.file}.migrate-v${migration.version}.bak`);
       try {
         this.exec('BEGIN IMMEDIATE');
         this.exec(migration.sql);
@@ -217,5 +250,7 @@ export class SqliteStore {
     this.closed = true;
     this.db?.close();
     this.db = null;
+    // Clean exit — the next open should not run the full integrity check.
+    fs.rmSync(this.uncleanMarker, { force: true });
   }
 }

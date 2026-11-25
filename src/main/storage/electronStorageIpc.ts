@@ -10,6 +10,7 @@ import type { IpcMain } from 'electron';
 import { declareChannel, type DeclaredChannel, type SorenIpcHandler } from '@/contract/ipc';
 import type { Permission } from '@/contract/permissions';
 import type { StorageService } from '@/contract/services';
+import { SqliteStore } from '@/core/storage/sqliteStore';
 import { registerIpcHandlers } from '../ipc/ipcMainBridge';
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -116,6 +117,34 @@ export function registerStorageIpcHandlers(
       [STORAGE_CHANNELS.clear.channel]: handle((input: { prefix?: string }) =>
         storage.clear(input.prefix),
       ),
+    },
+    { ipcMain: options.ipcMain, appPermissions: new Set<Permission>(['storage']) },
+  );
+}
+
+const integrityResult = z.object({ result: z.string(), durationMs: z.number() });
+
+/**
+ * On-demand full `integrity_check` (Settings → Developers, future UI).
+ * Open uses `quick_check` per launch; full checks run when the previous process
+ * exited uncleanly and here.
+ */
+export function registerStorageIntegrityHandlers(
+  store: SqliteStore,
+  options: StorageIpcOptions = {},
+): void {
+  declareChannel('storage:integrity', z.object({}), {
+    permissions: ['storage'],
+    response: integrityResult,
+    purpose: 'Run integrity_check on demand.',
+  });
+  registerIpcHandlers(
+    {
+      'storage:integrity': async () => {
+        const startedAt = Date.now();
+        const result = store.integrityCheck();
+        return { result, durationMs: Date.now() - startedAt };
+      },
     },
     { ipcMain: options.ipcMain, appPermissions: new Set<Permission>(['storage']) },
   );

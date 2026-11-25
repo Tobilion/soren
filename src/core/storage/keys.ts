@@ -7,8 +7,6 @@
 // (src/services/storage/storage.mock.ts) stays permissive — it has no filesystem
 // trust boundary, and its keys come from STORAGE_KEYS constants in tests/production.
 
-import { STORAGE_KEYS } from '@/core/storage';
-
 export const STORAGE_KEY_MAX_LENGTH = 200;
 export const STORAGE_VALUE_MAX_BYTES = 5 * 1024 * 1024;
 

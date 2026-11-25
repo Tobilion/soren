@@ -19,7 +19,8 @@
     "lint": "tsc --noEmit && eslint . && node scripts/check-boundaries.mjs",
     "test": "vitest run",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
-    "e2e": "node scripts/e2e/verify-soren.mjs"
+    "e2e": "node scripts/e2e/verify-soren.mjs",
+    "bench:db": "tsx scripts/bench-db-open.ts"
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",
