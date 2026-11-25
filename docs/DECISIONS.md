@@ -92,7 +92,15 @@
 - **DevOps:** `app.setAppUserModelId('com.tobil.soren')` (stable, dev+prod); single-instance lock + `second-instance` focuses the existing window; window state persisted in `userData/windows.json` (x/y/w/h); CSP via `index.html` meta (`docs/CSP_NOTES.md` §3: `style-src 'unsafe-inline'`, `img-src data:`); `will-navigate` blocked except allow-listed origins (file://, dev URL); `setWindowOpenHandler` denies; crash/unhandledRejection logging to rotating `userData/logs/main.log` (5 MB, 3 files); `userData` root via `setElectronUserData(app.getPath('userData'))` (`src/core/paths.ts` — single source of truth).
 - **Verify (RAN, all 0):** `npm run lint` (tsc 0, eslint 0, boundaries OK), `npm test` 22 files / 79 tests passed, `build:main` + `build:preload` exit 0.
 
-## Phase 6c — Real storage (SQLite via `node:sqlite`)
+## Phase 6c — Real storage (SQLite via `node:sqlite`) — fixes applied after initial commit
+
+- **Hardening:** keys limited to the allowed namespaces (`src/core/storage/keys.ts`), 200-char max, charset `[a-zA-Z0-9._:-]`, `__proto__`/`prototype`/`constructor` segments rejected, values capped at 5 MB; `clear()` requires a non-empty allowed prefix (was: delete all).
+- **Backups via `VACUUM INTO`:** `DatabaseSync.backup()` is async, so `SqliteStore.backup()` now runs synchronous `VACUUM INTO` (safe with other connections writing). Migration backups pruned to the newest 3 (`pruneMigrationBackups`).
+- **Corrupt-DB recovery:** `recovery.ts` — dialog with Restore newest backup / Start fresh / Open folder; corrupt files moved aside as `soren.db.corrupt-<timestamp>` (incl. `-wal`/`-shm`, never deleted), logged, and restored on choice.
+- **Open checks:** `PRAGMA quick_check` on every open; full `integrity_check` after an unclean shutdown or on demand via `storage:integrity` (not every launch).
+- **Atomic JSON crash safety:** `atomicJson.ts` split into `writeTempFile` + `commitTempFile`; kill-the-process test asserts the original is intact and a `.tmp` is left behind.
+- **Bench:** `npm run bench:db` (`scripts/bench-db-open.ts`) — MEASURED (RAN, Nov 25 2026): DB size **95.8 MB** (2000 rows × ~50 KB payload), `SqliteStore.open` ≈ **150 / 126 / 128 ms** with quick_check on every launch.
+- **Verify (RAN, all 0):** `npm run lint`, `npm test` 30 files / 130 tests passed, `bench:db` (exit 0).
 
 - **Driver confirmed:** `node:sqlite`. **RAN:** the real 6c modules (`SqliteStore` + `createElectronStorage`) were bundled with the same esbuild settings as `build:main` and executed in Electron main — output `SQLITE_STORAGE=OK node=24.22.3 electron=45.4.1` (temp app deleted afterwards). `dist/main/main.cjs` keeps `require("node:sqlite")` external. Full NSIS/asar verification remains for 6f, when a packaging pipeline exists.
 - **IPC contract extended in 6c:** channels now declare an optional **response** schema; requests and responses are validated separately. Storage replies are `Result<T>`, so validating them against the `{key}` request schema would have been wrong.
