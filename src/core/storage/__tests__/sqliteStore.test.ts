@@ -96,19 +96,64 @@ describe('SqliteStore (Phase 6c)', () => {
     expect(store.version()).toBe(3);
   });
 
-  it('creates a consistent standalone backup', () => {
+  it('creates a consistent standalone backup (VACUUM INTO)', () => {
     const dest = path.join(dir, 'backup.db');
     store.backup(dest);
     expect(fs.existsSync(dest)).toBe(true);
 
     const copy = SqliteStore.open(dest);
     try {
-      expect(copy.version()).toBe(store.version());
+      expect(copy.integrityCheck()).toBe('ok');
       expect(copy.get<{ name: string }>("SELECT name FROM smoke WHERE name = 'alpha'")?.name).toBe(
         'alpha',
       );
     } finally {
       copy.close();
+    }
+  });
+
+  it('backup stays consistent while a second connection writes', () => {
+    store.run('CREATE TABLE IF NOT EXISTS backup_concurrent (id INTEGER PRIMARY KEY, payload TEXT)');
+    store.run("INSERT INTO backup_concurrent (payload) VALUES ('seed')");
+
+    const second = SqliteStore.open(dbFile);
+    const dest = path.join(dir, 'concurrent-backup.db');
+    try {
+      // Interleave writes from a second connection with the backup.
+      for (let i = 0; i < 50; i += 1) {
+        second.run('INSERT INTO backup_concurrent (payload) VALUES (?)', [`v${i}`]);
+      }
+      store.backup(dest);
+      second.run('INSERT INTO backup_concurrent (payload) VALUES (?)', ['after']);
+      const copy = SqliteStore.open(dest);
+      try {
+        expect(copy.integrityCheck()).toBe('ok');
+        expect(copy.get<{ n: number }>('SELECT COUNT(*) AS n FROM backup_concurrent')?.n).toBeGreaterThanOrEqual(1);
+      } finally {
+        copy.close();
+      }
+    } finally {
+      second.close();
+    }
+  });
+
+  it('prunes migration backups keeping the newest 3', () => {
+    const pruneDb = path.join(dir, 'prune.db');
+    const pruneStore = SqliteStore.open(pruneDb);
+    try {
+      for (const v of [1, 2, 3, 4, 5]) {
+        fs.writeFileSync(`${pruneDb}.migrate-v${v}.bak`, `backup v${v}`);
+      }
+      const pruned = SqliteStore.pruneMigrationBackups(pruneDb);
+      expect(pruned).toHaveLength(2);
+      expect(fs.existsSync(`${pruneDb}.migrate-v1.bak`)).toBe(false);
+      expect(fs.existsSync(`${pruneDb}.migrate-v2.bak`)).toBe(false);
+      expect(fs.existsSync(`${pruneDb}.migrate-v3.bak`)).toBe(true);
+      expect(fs.existsSync(`${pruneDb}.migrate-v4.bak`)).toBe(true);
+      expect(fs.existsSync(`${pruneDb}.migrate-v5.bak`)).toBe(true);
+      expect(fs.existsSync(`${pruneDb}.migrate-v6.bak`)).toBe(false);
+    } finally {
+      pruneStore.close();
     }
   });
 

@@ -22,6 +22,10 @@ export interface StoreMigration {
   sql: string;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** Values SQLite can bind to a statement parameter. */
 type SqlValue = string | number | bigint | null | Uint8Array;
 
@@ -61,17 +65,43 @@ export class SqliteStore {
   }
 
   /**
-   * Write a consistent copy of the database to `dest`.
+   * Write a consistent copy of the database to `dest` (`VACUUM INTO`).
    *
    * `DatabaseSync.backup()` is asynchronous, so it cannot guarantee that a copy is
-   * complete before a migration starts. Checkpointing the WAL and copying the file
-   * is synchronous and safe while this process is the only writer.
+   * complete before a migration starts. `VACUUM INTO` is synchronous and produces a
+   * clean, non-WAL copy — safe even while a second connection (e.g. an engine
+   * process) is writing.
    */
   backup(dest: string): void {
     const db = this.handle();
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(this.file, dest);
+    if (fs.existsSync(dest)) fs.rmSync(dest);
+    db.prepare('VACUUM INTO ?').run(dest);
+  }
+
+  /**
+   * Delete all but the newest `keep` `.migrate-v*.bak` files (newest first by
+   * version). Migration backups are small; this keeps the data dir tidy.
+   */
+  static pruneMigrationBackups(databaseFile: string, keep = 3): string[] {
+    const dir = path.dirname(databaseFile);
+    const prefix = path.basename(databaseFile);
+    let entries: string[];
+    try {
+      entries = fs
+        .readdirSync(dir)
+        .filter((name) => {
+          const match = new RegExp(`^${escapeRegExp(prefix)}\\.migrate-v(\\d+)\\.bak$`).exec(name);
+          return match !== null;
+        })
+        .map((name) => ({ name, version: Number(/migrate-v(\d+)\.bak$/.exec(name)?.[1] ?? 0) }))
+        .sort((a, b) => b.version - a.version)
+        .map((entry) => entry.name);
+    } catch {
+      return [];
+    }
+    const pruned = entries.slice(keep).map((name) => path.join(dir, name));
+    for (const file of pruned) fs.rmSync(file, { force: true });
+    return pruned;
   }
 
   integrityCheck(): string {
@@ -111,8 +141,7 @@ export class SqliteStore {
     }
     let previous = this.version();
     for (const migration of ordered) {
-      if (migration.version <= previous) continue;
-      this.backup(`${this.file}.migrate-v${migration.version}.bak`);
+      if (migration.version <= previous) continue;      this.backup(`${this.file}.migrate-v${migration.version}.bak`);
       try {
         this.exec('BEGIN IMMEDIATE');
         this.exec(migration.sql);
@@ -132,6 +161,8 @@ export class SqliteStore {
       }
       previous = migration.version;
     }
+    // Keep only the newest migration backups.
+    SqliteStore.pruneMigrationBackups(this.file);
   }
 
   exec(sql: string): void {
