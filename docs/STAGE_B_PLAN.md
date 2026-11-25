@@ -9,8 +9,8 @@ tags before risky refactors).
 - **6a Electron scaffold** — main/preload/renderer, TS strict, secure BrowserWindow config, CSP, single-instance lock, app user model ID, window state persistence, crash/unhandledRejection logging. **Pin Electron version here (VERIFIED at pin time).**
 - **6b IPC bridge** — `src/contract/ipc.ts`, Zod schemas, typed `window.soren`, main handlers with per-App permission checks.
 - **6c Real storage** — DONE: `node:sqlite` (`SqliteStore` + `storage_kv`), `PRAGMA user_version` migrations with synchronous backup-before-migrate and rollback, atomic JSON writes, `storage:*` IPC with separate request/response validation. Verified inside Electron 45.4.1 (Node 24.22.3): `SQLITE_STORAGE=OK`. Packaged/asar verification deferred to 6f (no packaging pipeline yet). User-requested fixes applied post-commit: hardening (namespaces/caps), VACUUM INTO backups, corrupt-DB recovery dialog, quick_check on open, `storage:integrity`, `bench:db` (95.8 MB open ≈ 130 ms).
-- **6d Data migration from Stage A** — export JSON from web prototype, import flow, non-destructive, dry-run report first.
-- **6e Tray + scheduler + notifications** — tray menu, close-to-tray, native Notification, Windows Focus Assist documented honestly.
+- **6d Data migration from Stage A** — DONE: Notes TopBar Export/Import Stage A buttons (`storage:stageA:export|dryrun|import`, idempotent), `src/contract/stageA.ts` + `src/main/storage/stageAImport.ts`.
+- **6e Tray + scheduler + notifications** — DONE: tray icon + close-to-tray + main-process scheduler (reminders table, `SchedulerTickResult` reuse), native Notifications, missed-reminder computation on startup, `scheduler:missed` IPC, DND toggle; documented-honest Focus Assist note.
 - **6e2 WebGL check** — verify logo reveal on this machine; fallback path if WebGL2 fails.
 - **6f Packaging** — electron-builder NSIS, app icon, version stamping, code-signing documented as not done (SmartScreen warning explained).
 
