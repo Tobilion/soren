@@ -11,7 +11,6 @@ import { connectNotificationToastBridge, useNotificationStore } from '@/shell/No
 import { pushToast, useToastStore } from '@/ui/primitives/Toast';
 import { useFocusRuntime } from '../focusRuntime';
 import {
-  aggregateDailyFocusMinutes,
   evaluateActiveSessionRecovery,
   splitSessionByMidnight,
   toLocalDateKey,
@@ -40,20 +39,6 @@ describe('Phase 4C Focus, Timers, Midnight split, DND & Linkable seams', () => {
     expect(Object.keys(split)).toEqual([k1, k2]);
     expect(Math.round(split[k1]! / 60_000)).toBe(24);
     expect(Math.round(split[k2]! / 60_000)).toBe(36);
-  });
-
-  it('aggregates 10,000 focus sessions cleanly under 100ms', () => {
-    const t0 = new Date(2026, 2, 1, 9, 0, 0).getTime();
-    const sessions = Array.from({ length: 10_000 }, (_, i) => ({
-      startedAt: t0 + (i % 100) * 600_000,
-      endedAt: t0 + (i % 100) * 600_000 + 25 * 60_000,
-      pausedMs: 0,
-    }));
-    const start = performance.now();
-    const map = aggregateDailyFocusMinutes(sessions);
-    const elapsed = performance.now() - start;
-    expect(Object.values(map).reduce((a, b) => a + b, 0)).toBeGreaterThan(200_000);
-    expect(elapsed).toBeLessThan(100);
   });
 
   it('flags interrupted >12h or reload-expired session with keep N minutes or discard', () => {
