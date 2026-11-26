@@ -30,6 +30,7 @@ export function createElectronStorage(store: SqliteStore): StorageService {
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         dueAt INTEGER NOT NULL,
+        snoozedUntil INTEGER,
         repeat TEXT NOT NULL DEFAULT 'none',
         completedAt INTEGER,
         firedAt INTEGER,

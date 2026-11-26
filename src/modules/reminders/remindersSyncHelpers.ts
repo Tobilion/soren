@@ -1,5 +1,9 @@
 import type { SearchProvider } from '@/contract';
-import { REMINDER_ACTION_CHANNEL, type ReminderActionEvent } from '@/contract/reminderAction';
+import {
+  REMINDER_ACTION_CHANNEL,
+  REMINDER_SNOOZED_CHANNEL,
+  type ReminderActionEvent,
+} from '@/contract/reminderAction';
 import { nowMs } from '@/core/clock';
 import { eventBus } from '@/core/eventBus';
 import type { SnoozeOption } from '@/core/scheduler/scheduler';
@@ -94,6 +98,7 @@ export function buildRemindersSearchProvider(getReminders: () => ReminderItem[])
 export function createRemindersRuntimeSubscriptions(opts: {
   onClockOrResume: () => void;
   onReminderAction: (item: ReminderItem) => void;
+  onReminderSnoozed: (item: ReminderItem) => void;
 }): () => void {
   let prevOffset = useMockControlsStore.getState().clockOffsetMs;
   const unsubMock = useMockControlsStore.subscribe((state) => {
@@ -112,6 +117,13 @@ export function createRemindersRuntimeSubscriptions(opts: {
         })
       : () => {};
 
+  const unsubSnoozed =
+    typeof window !== 'undefined' && window.soren
+      ? window.soren.on<ReminderActionEvent>(REMINDER_SNOOZED_CHANNEL, (event) => {
+          opts.onReminderSnoozed(event.item);
+        })
+      : () => {};
+
   const onVisChange = () => {
     if (typeof document !== 'undefined' && !document.hidden) opts.onClockOrResume();
   };
@@ -122,6 +134,7 @@ export function createRemindersRuntimeSubscriptions(opts: {
   return () => {
     unsubMock();
     unsubAction();
+    unsubSnoozed();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisChange);
     }

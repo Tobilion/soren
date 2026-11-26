@@ -18,6 +18,7 @@ const REMINDERS_TABLE_MIGRATION = {
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     dueAt INTEGER NOT NULL,
+    snoozedUntil INTEGER,
     repeat TEXT NOT NULL DEFAULT 'none',
     completedAt INTEGER,
     firedAt INTEGER,
@@ -28,6 +29,19 @@ const REMINDERS_TABLE_MIGRATION = {
   )`,
 } as const;
 
+/**
+ * Older databases were created by migration v2 before `lastOccurrenceAt` and
+ * `snoozedUntil` existed. Add missing columns in place so the current queries work
+ * without destroying user data or renumbering migrations.
+ */
+function ensureReminderColumns(store: SqliteStore): void {
+  const columns = new Set(store.all<{ name: string }>('PRAGMA table_info(reminders)').map((r) => r.name));
+  if (columns.size === 0) return; // Fresh DB: migration v2 creates the full table.
+  if (!columns.has('lastOccurrenceAt')) store.exec('ALTER TABLE reminders ADD COLUMN lastOccurrenceAt INTEGER');
+  if (!columns.has('snoozedUntil')) store.exec('ALTER TABLE reminders ADD COLUMN snoozedUntil INTEGER');
+  if (!columns.has('createdAt')) store.exec('ALTER TABLE reminders ADD COLUMN createdAt INTEGER');
+}
+
 export function createRemindersTableStore(store: SqliteStore): {
   /** Uncompleted reminders, oldest dueAt first. */
   listPending: () => ReminderItem[];
@@ -36,12 +50,14 @@ export function createRemindersTableStore(store: SqliteStore): {
   /** Replace all uncompleted reminders (transactional; never deletes completed rows). */
   saveAll: (items: ReminderItem[]) => void;
 } {
+  ensureReminderColumns(store);
   store.migrate([REMINDERS_TABLE_MIGRATION]);
 
   type ReminderRow = {
     id: string;
     title: string;
     dueAt: number;
+    snoozedUntil: number | null;
     repeat: string;
     completedAt: number | null;
     firedAt: number | null;
@@ -56,6 +72,7 @@ export function createRemindersTableStore(store: SqliteStore): {
       id: row.id,
       title: row.title,
       dueAt: row.dueAt,
+      snoozedUntil: row.snoozedUntil ?? null,
       repeat: JSON.parse(row.repeat) as ReminderItem['repeat'],
       completedAt: row.completedAt ?? null,
       firedAt: row.firedAt ?? null,
@@ -67,7 +84,7 @@ export function createRemindersTableStore(store: SqliteStore): {
 
   const readAll = (): ReminderItem[] => {
     const rows = store.all<ReminderRow>(
-      'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt FROM reminders ORDER BY updatedAt DESC',
+      'SELECT id, title, dueAt, snoozedUntil, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt FROM reminders ORDER BY updatedAt DESC',
     );
     return rows.map(toItem);
   };
@@ -95,7 +112,7 @@ export function createRemindersTableStore(store: SqliteStore): {
   return {
     listPending(): ReminderItem[] {
       const rows = store.all<ReminderRow>(
-        'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt FROM reminders WHERE completedAt IS NULL ORDER BY dueAt ASC, id ASC',
+        'SELECT id, title, dueAt, snoozedUntil, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt FROM reminders WHERE completedAt IS NULL ORDER BY dueAt ASC, id ASC',
       );
       return rows.map(toItem);
     },
@@ -110,11 +127,12 @@ export function createRemindersTableStore(store: SqliteStore): {
         for (const incoming of valid) {
           const item = preserveFiredState(incoming, previous.get(incoming.id));
           store.run(
-            'INSERT OR REPLACE INTO reminders (id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO reminders (id, title, dueAt, snoozedUntil, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
               item.id,
               item.title,
               item.dueAt,
+              item.snoozedUntil ?? null,
               JSON.stringify(item.repeat ?? 'none'),
               item.completedAt ?? null,
               item.firedAt ?? null,

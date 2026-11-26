@@ -13,10 +13,14 @@ import { ReminderItemSchema } from '@/services/reminders/reminders.types';
 import { declareChannel } from './ipc';
 
 export const REMINDER_ACTION_CHANNEL = 'reminder:action';
+export const REMINDER_SNOOZED_CHANNEL = 'reminder:snoozed';
 
 export const ReminderActionEventSchema = z.object({ item: ReminderItemSchema });
 export type ReminderActionEvent = z.infer<typeof ReminderActionEventSchema>;
 
 declareChannel(REMINDER_ACTION_CHANNEL, ReminderActionEventSchema, {
   purpose: 'Main -> renderer: run the action of a fired reminder (open App/Tool/Scene/command).',
+});
+declareChannel(REMINDER_SNOOZED_CHANNEL, ReminderActionEventSchema, {
+  purpose: 'Main -> renderer: a fired reminder was snoozed from the native toast.',
 });

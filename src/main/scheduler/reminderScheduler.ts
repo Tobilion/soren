@@ -28,6 +28,8 @@ export interface ReminderSchedulerOptions {
   shouldNotify?: () => boolean;
   /** Native notification click (item fired). */
   onNotificationClick?: (item: ReminderItem) => void;
+  /** Native toast "Snooze 10 min" button. */
+  onNotificationSnooze?: (item: ReminderItem, minutes: number) => void;
   /** Called with missed reminders on startup (app was closed while due). */
   onMissed?: (items: ReminderItem[]) => void;
   /** Called when a reminder fires (after notification). */
@@ -69,8 +71,19 @@ export function startReminderScheduler(
   let stopped = false;
 
   const sendNotification = options.sendNotification ?? ((item: ReminderItem) => {
-    const notification = new Notification({ title: item.title });
+    const notification = new Notification({
+      title: item.title,
+      // Windows toast buttons (Electron NotificationAction). Ignored on other OSes.
+      actions: [
+        { type: 'button', text: 'Open' },
+        { type: 'button', text: 'Snooze 10 min' },
+      ],
+    });
     notification.on('click', () => options.onNotificationClick?.(item));
+    notification.on('action', (details) => {
+      if (details.actionIndex === 0) options.onNotificationClick?.(item);
+      else if (details.actionIndex === 1) options.onNotificationSnooze?.(item, 10);
+    });
     notification.show();
   });
 

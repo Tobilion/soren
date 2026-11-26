@@ -153,24 +153,34 @@ export function evaluateRemindersTick(
   };
 }
 
+/** Snooze by an arbitrary number of minutes (used by native toast actions). */
+export function snoozeReminderByMinutes(
+  item: ReminderItem,
+  minutes: number,
+  nowMs: number,
+): ReminderItem {
+  return {
+    ...item,
+    snoozedUntil: nowMs + minutes * 60_000,
+    missed: false,
+    lastOccurrenceAt: null,
+    updatedAt: nowMs,
+  };
+}
+
 export function snoozeReminderItem(
   item: ReminderItem,
   option: SnoozeOption,
   nowMs: number,
 ): ReminderItem {
-  let snoozedUntil: number;
-  if (option === 'tomorrow') {
-    const d = new Date(nowMs);
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-    snoozedUntil = d.getTime();
-  } else {
-    snoozedUntil = nowMs + option * 60_000;
-  }
+  if (option !== 'tomorrow') return snoozeReminderByMinutes(item, option, nowMs);
 
+  const d = new Date(nowMs);
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
   return {
     ...item,
-    snoozedUntil,
+    snoozedUntil: d.getTime(),
     missed: false,
     lastOccurrenceAt: null,
     updatedAt: nowMs,

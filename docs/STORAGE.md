@@ -30,7 +30,7 @@ Current keys (`src/core/storage.ts`):
 | Table | Phase | Notes |
 |---|---|---|
 | `storage_kv` | 6c | KV engine itself |
-| `reminders` | 6e | Single source of truth for reminders (id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt). Written by the renderer over `scheduler:save`, ticked/fired by the main scheduler. |
+| `reminders` | 6e | Single source of truth for reminders (id, title, dueAt, snoozedUntil, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt). Written by the renderer over `scheduler:save`, ticked/fired by the main scheduler. Older v2 databases gain missing columns in place on open (`ensureReminderColumns`). |
 
 ## Tier 3 — Atomic JSON files (`src/main/storage/atomicJson.ts`)
 
@@ -76,3 +76,7 @@ Stage A is 6d. See `docs/audit/MAPPING.md` §15 for data locations.
   `dnd:changed` so both views stay in sync.
 - When DND is on, the scheduler skips both the native notification and the
   `reminder:action` event (no in-app toast or action execution).
+- Native toast buttons (Windows) offer **Open** and **Snooze 10 min**. Snoozing writes
+  `snoozedUntil` in the table, re-arms the timer, and broadcasts `reminder:snoozed` so
+  the UI refreshes. Button support on macOS/Linux depends on the OS; `NOT RUN` for a
+  real Windows toast in this environment.

@@ -14,6 +14,7 @@ import { app, BrowserWindow, dialog } from 'electron';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
 import { DND_CHANGED_CHANNEL } from '@/contract/dnd';
+import { REMINDER_SNOOZED_CHANNEL } from '@/contract/reminderAction';
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { createLifecycleCoordinator } from './lifecycle/shutdown';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
@@ -28,6 +29,7 @@ import { registerStorageIntegrityHandlers, registerStorageIpcHandlers, registerS
 import { createRemindersTableStore, importStageAReminders } from './scheduler/remindersTableStore';
 import { startReminderScheduler, type ReminderScheduler } from './scheduler/reminderScheduler';
 import { createReminderActionDelivery, type ReminderActionDelivery } from './scheduler/reminderDelivery';
+import { snoozeReminderInTable } from './scheduler/reminderActions';
 import { registerSchedulerIpcHandlers } from './scheduler/remindersIpc';
 import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
 
@@ -68,6 +70,11 @@ lifecycle.registerStoppable({
 /** Show and focus the main window (notification click, tray Open). */
 function showMainWindow(): void {
   focusWindow(mainWindow);
+}
+
+function sendToRenderer(channel: string, payload: unknown): void {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
+  mainWindow.webContents.send(channel, payload);
 }
 
 app.on('second-instance', () => {
@@ -164,6 +171,14 @@ app.whenReady().then(async () => {
     onNotificationClick: (item) => {
       showMainWindow();
       reminderDelivery?.enqueue(item);
+    },
+    onNotificationSnooze: (item, minutes) => {
+      if (!remindersTable) return;
+      const snoozed = snoozeReminderInTable(remindersTable, item.id, minutes, Date.now());
+      if (!snoozed) return;
+      logMainEvent(`Toast snooze: ${item.id} by ${minutes} min`);
+      reminderScheduler?.reschedule();
+      sendToRenderer(REMINDER_SNOOZED_CHANNEL, { item: snoozed });
     },
     onMissed: (items) => {
       logMainEvent(`Missed reminders on startup: ${items.map((i) => i.id).join(', ') || 'none'}`);

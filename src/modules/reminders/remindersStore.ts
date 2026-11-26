@@ -335,6 +335,18 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
             dispatchFiredReminder(item, true, { browserNotification: false });
             void get().load(true);
           },
+          onReminderSnoozed: (item) => {
+            const minutes = item.snoozedUntil
+              ? Math.max(1, Math.round((item.snoozedUntil - nowMs()) / 60_000))
+              : 10;
+            pushToast({
+              title: `Snoozed "${item.title}"`,
+              description: `Reminder in ${minutes} min`,
+              tone: 'info',
+              source: 'reminders',
+            });
+            void get().load(true);
+          },
         });
       }
 
