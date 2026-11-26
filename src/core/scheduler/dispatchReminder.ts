@@ -102,7 +102,19 @@ export async function executeReminderAction(action: ReminderAction): Promise<boo
   return false;
 }
 
-export function dispatchFiredReminder(item: ReminderItem, triggerAction = true): void {
+export interface DispatchReminderOptions {
+  /**
+   * Show a browser `Notification`. Stage B main sends the native notification, so
+   * the renderer passes false to avoid a duplicate (Phase 6e, item 3).
+   */
+  browserNotification?: boolean;
+}
+
+export function dispatchFiredReminder(
+  item: ReminderItem,
+  triggerAction = true,
+  options: DispatchReminderOptions = {},
+): void {
   const actionSummary =
     item.action.type !== 'none' ? ` · ${formatReminderActionSummary(item.action)}` : '';
   const title = item.missed ? `Missed: ${item.title}` : item.title;
@@ -128,9 +140,12 @@ export function dispatchFiredReminder(item: ReminderItem, triggerAction = true):
 
   eventBus.emit('reminder.fired', { id: item.id, title: item.title });
 
-  // Fire optional browser Notification if permitted and not suppressed by DND
+  // Fire optional browser Notification if permitted and not suppressed by DND.
+  // Main owns native notifications in Stage B; callers can opt out (item 3).
+  const browserNotification = options.browserNotification ?? true;
   const dnd = useNotificationStore.getState().dnd;
   if (
+    browserNotification &&
     item.notifyBrowser &&
     !dnd &&
     typeof window !== 'undefined' &&

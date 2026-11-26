@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { nowMs } from '@/core/clock';
-import { executeReminderAction } from '@/core/scheduler/dispatchReminder';
+import { dispatchFiredReminder, executeReminderAction } from '@/core/scheduler/dispatchReminder';
 import { completeReminderItem, snoozeReminderItem } from '@/core/scheduler/scheduler';
 import { searchIndex } from '@/core/search/searchIndex';
 import { getServices } from '@/services';
@@ -327,6 +327,12 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
       if (!runtimeUnsub) {
         runtimeUnsub = createRemindersRuntimeSubscriptions({
           onClockOrResume: () => {
+            void get().load(true);
+          },
+          onReminderAction: (item) => {
+            // The native notification is already shown by main; this adds the in-app
+            // toast, runs the action, and refreshes the list from the table.
+            dispatchFiredReminder(item, true, { browserNotification: false });
             void get().load(true);
           },
         });

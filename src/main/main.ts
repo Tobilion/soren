@@ -12,16 +12,17 @@
 
 import { app, BrowserWindow, dialog } from 'electron';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
+import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
 import { createWindow } from './window/createWindow';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import { createElectronStorage } from './storage/electronStorage';
-import type { ReminderItem } from '@/services/reminders/reminders.types';
 import { registerStorageIntegrityHandlers, registerStorageIpcHandlers, registerStageAIpcHandlers } from './storage/electronStorageIpc';
 import { createRemindersTableStore, importStageAReminders } from './scheduler/remindersTableStore';
 import { startReminderScheduler, type ReminderScheduler } from './scheduler/reminderScheduler';
+import { createReminderActionDelivery, type ReminderActionDelivery } from './scheduler/reminderDelivery';
 import { registerSchedulerIpcHandlers } from './scheduler/remindersIpc';
 import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
 
@@ -39,31 +40,18 @@ let mainWindow: BrowserWindow | null = null;
 let store: SqliteStore | null = null;
 let remindersTable: ReturnType<typeof createRemindersTableStore> | null = null;
 let reminderScheduler: ReminderScheduler | null = null;
+let reminderDelivery: ReminderActionDelivery | null = null;
 let trayManager: TrayManagerHandle | null = null;
 let dndEnabled = false;
 let quitRequested = false;
 let firstRunExplained = false;
 
-/** Deliver a reminder's action to the renderer (open App/Tool, run Scene, run command). */
-function deliverReminderAction(item: ReminderItem): void {
-  logMainEvent(`Delivering reminder action for ${item.id}: ${JSON.stringify(item.action)}`);
-  try {
-    mainWindow?.show();
-  } catch {
-    // Ignore show() failures — the action is logged.
-  }
-}
-
-function scheduleDeliver(item: ReminderItem): void {
-  // If the window is not visible yet, retry briefly — queued actions are not lost.
-  const attempt = (): void => {
-    if (mainWindow?.isVisible()) {
-      deliverReminderAction(item);
-      return;
-    }
-    setTimeout(attempt, 500);
-  };
-  setTimeout(attempt, 500);
+/** Show and focus the main window (notification click, tray Open). */
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
 }
 
 app.on('second-instance', () => {
@@ -126,23 +114,39 @@ app.whenReady().then(async () => {
     }
   });
 
+  // 6e item 3: reminder actions are delivered to the renderer over IPC. While the
+  // renderer is loading (startup or reload) actions queue and flush on did-finish-load.
+  reminderDelivery = createReminderActionDelivery({
+    send: (item) => {
+      if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+      win.webContents.send(REMINDER_ACTION_CHANNEL, { item });
+    },
+  });
+  const setRendererReady = (ready: boolean) => reminderDelivery?.setReady(ready);
+  win.webContents.on('did-finish-load', () => setRendererReady(true));
+  win.webContents.on('did-start-loading', () => setRendererReady(false));
+  win.webContents.on('render-process-gone', () => setRendererReady(false));
+  win.on('closed', () => setRendererReady(false));
+  if (!win.webContents.isLoading()) setRendererReady(true);
+
   // 6e: real scheduler (reminders table) + tray icon (menu: Open, Quick capture,
   // Do-not-disturb, Quit) + close-to-tray.
   remindersTable = createRemindersTableStore(store);
   reminderScheduler = startReminderScheduler(store, {
     table: remindersTable,
     onNotificationClick: (item) => {
-      // Click on the native toast: deliver the reminder action (items 2/3).
-      scheduleDeliver(item);
+      showMainWindow();
+      reminderDelivery?.enqueue(item);
     },
     onMissed: (items) => {
       logMainEvent(`Missed reminders on startup: ${items.map((i) => i.id).join(', ') || 'none'}`);
     },
-    onFire: () => {
+    onFire: (item) => {
       if (dndEnabled) {
-        logMainEvent('Reminder suppressed by Do-not-disturb.');
+        logMainEvent(`Reminder suppressed by Do-not-disturb: ${item.id}`);
         return;
       }
+      reminderDelivery?.enqueue(item);
     },
   });
   registerSchedulerIpcHandlers(reminderScheduler, remindersTable);

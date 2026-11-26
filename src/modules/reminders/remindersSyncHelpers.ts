@@ -1,4 +1,5 @@
 import type { SearchProvider } from '@/contract';
+import { REMINDER_ACTION_CHANNEL, type ReminderActionEvent } from '@/contract/reminderAction';
 import { nowMs } from '@/core/clock';
 import { eventBus } from '@/core/eventBus';
 import type { SnoozeOption } from '@/core/scheduler/scheduler';
@@ -92,6 +93,7 @@ export function buildRemindersSearchProvider(getReminders: () => ReminderItem[])
 
 export function createRemindersRuntimeSubscriptions(opts: {
   onClockOrResume: () => void;
+  onReminderAction: (item: ReminderItem) => void;
 }): () => void {
   let prevOffset = useMockControlsStore.getState().clockOffsetMs;
   const unsubMock = useMockControlsStore.subscribe((state) => {
@@ -100,6 +102,15 @@ export function createRemindersRuntimeSubscriptions(opts: {
       opts.onClockOrResume();
     }
   });
+
+  // Main delivers fired reminders (and their actions) over IPC; the renderer never
+  // fires its own notifications (Phase 6e, items 2-3).
+  const unsubAction =
+    typeof window !== 'undefined' && window.soren
+      ? window.soren.on<ReminderActionEvent>(REMINDER_ACTION_CHANNEL, (event) => {
+          opts.onReminderAction(event.item);
+        })
+      : () => {};
 
   const onVisChange = () => {
     if (typeof document !== 'undefined' && !document.hidden) opts.onClockOrResume();
@@ -110,6 +121,7 @@ export function createRemindersRuntimeSubscriptions(opts: {
 
   return () => {
     unsubMock();
+    unsubAction();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisChange);
     }
