@@ -1,9 +1,7 @@
 import type { SearchProvider } from '@/contract';
 import { nowMs } from '@/core/clock';
 import { eventBus } from '@/core/eventBus';
-import { dispatchFiredReminder } from '@/core/scheduler/dispatchReminder';
 import type { SnoozeOption } from '@/core/scheduler/scheduler';
-import { STORAGE_KEYS } from '@/core/storage';
 import { getServices } from '@/services';
 import { useMockControlsStore } from '@/services/mockControls/mockControls.store';
 import type {
@@ -43,7 +41,7 @@ export interface RemindersStore {
   loadErrorDetails: string | null;
   saveError: string | null;
   load: (force?: boolean) => Promise<void>;
-  evaluateNow: (triggerActionsForMissed?: boolean) => Promise<void>;
+  evaluateNow: () => Promise<void>;
   setFilter: (filter: RemindersFilter) => void;
   setViewMode: (mode: RemindersViewMode) => void;
   setWeekStartDay: (day: WeekStartDay) => void;
@@ -92,18 +90,8 @@ export function buildRemindersSearchProvider(getReminders: () => ReminderItem[])
   };
 }
 
-export function claimAndDispatchReminders(items: ReminderItem[], triggerAction: boolean): void {
-  const claim = getServices().storage.claimOnce;
-  for (const item of items) {
-    const occ = item.lastOccurrenceAt ?? item.dueAt;
-    const won = claim ? claim(`rem.fire.${item.id}.${occ}`, 20_000) : true;
-    if (won) dispatchFiredReminder(item, triggerAction);
-  }
-}
-
 export function createRemindersRuntimeSubscriptions(opts: {
   onClockOrResume: () => void;
-  onExternalStorageChange: () => void;
 }): () => void {
   let prevOffset = useMockControlsStore.getState().clockOffsetMs;
   const unsubMock = useMockControlsStore.subscribe((state) => {
@@ -112,11 +100,6 @@ export function createRemindersRuntimeSubscriptions(opts: {
       opts.onClockOrResume();
     }
   });
-
-  const unwatch =
-    getServices().storage.watchKey?.(STORAGE_KEYS.REMINDERS, () => {
-      opts.onExternalStorageChange();
-    }) ?? (() => {});
 
   const onVisChange = () => {
     if (typeof document !== 'undefined' && !document.hidden) opts.onClockOrResume();
@@ -127,7 +110,6 @@ export function createRemindersRuntimeSubscriptions(opts: {
 
   return () => {
     unsubMock();
-    unwatch();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisChange);
     }

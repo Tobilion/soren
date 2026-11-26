@@ -1,133 +1,10 @@
-import { err, ok, type Result, type StorageService } from '@/contract';
-import { STORAGE_KEYS } from '@/core/storage';
+import { err, ok, type Result } from '@/contract';
 import { getMockControls } from '@/services/mockControls/mockControls.store';
-import {
-  RemindersSnapshotSchema,
-  type ReminderItem,
-  type RemindersService,
-  type RemindersSnapshot,
+import type {
+  ReminderItem,
+  RemindersService,
+  RemindersSnapshot,
 } from './reminders.types';
-
-function atLocalHour(baseMs: number, dayOffset: number, hour: number, minute: number): number {
-  const d = new Date(baseMs);
-  d.setDate(d.getDate() + dayOffset);
-  d.setHours(hour, minute, 0, 0);
-  return d.getTime();
-}
-
-export function createSeedRemindersSnapshot(now = Date.now()): RemindersSnapshot {
-  const todayEvening = atLocalHour(now, 0, 19, 0);
-  const todayLate = atLocalHour(now, 0, 21, 0);
-  const todayAfternoon = Math.max(now + 45 * 60_000, atLocalHour(now, 0, 16, 0));
-  const tomorrowMorning = atLocalHour(now, 1, 8, 30);
-  const laterDate = atLocalHour(now, 3, 14, 0);
-
-  const reminders: ReminderItem[] = [
-    {
-      id: 'rem-study-session',
-      title: 'CSC 301 Evening Study Session',
-      dueAt: todayAfternoon > todayEvening ? todayEvening + 86_400_000 : todayEvening,
-      repeat: 'weekdays',
-      priority: 'high',
-      completedAt: null,
-      snoozedUntil: null,
-      firedAt: null,
-      lastOccurrenceAt: null,
-      missed: false,
-      notifyBrowser: true,
-      action: { type: 'runScene', sceneId: 'study-mode' },
-      createdAt: now - 3_600_000,
-      updatedAt: now - 3_600_000,
-    },
-    {
-      id: 'rem-oja-project',
-      title: 'Open project: Oja checkout polish',
-      dueAt: todayAfternoon,
-      repeat: 'none',
-      priority: 'high',
-      completedAt: null,
-      snoozedUntil: null,
-      firedAt: null,
-      lastOccurrenceAt: null,
-      missed: false,
-      notifyBrowser: false,
-      action: {
-        type: 'runCommand',
-        label: 'Open project: Oja',
-        projectId: 'oja',
-        rawCommand: 'dev server for oja',
-      },
-      createdAt: now - 2_400_000,
-      updatedAt: now - 2_400_000,
-    },
-    {
-      id: 'rem-mtn-bundle',
-      title: 'Renew MTN 20GB campus data bundle',
-      dueAt: todayLate,
-      repeat: 'monthly',
-      priority: 'medium',
-      completedAt: null,
-      snoozedUntil: null,
-      firedAt: null,
-      lastOccurrenceAt: null,
-      missed: false,
-      notifyBrowser: true,
-      action: { type: 'openApp', appId: 'network' },
-      createdAt: now - 1_800_000,
-      updatedAt: now - 1_800_000,
-    },
-    {
-      id: 'rem-eng204-lab',
-      title: 'Submit ENG 204 Mechanics lab sheet',
-      dueAt: tomorrowMorning,
-      repeat: 'none',
-      priority: 'medium',
-      completedAt: null,
-      snoozedUntil: null,
-      firedAt: null,
-      lastOccurrenceAt: null,
-      missed: false,
-      notifyBrowser: true,
-      action: { type: 'openApp', appId: 'notes' },
-      createdAt: now - 1_200_000,
-      updatedAt: now - 1_200_000,
-    },
-    {
-      id: 'rem-flashcards-deck',
-      title: 'Review CSC 301 AVL flashcards deck',
-      dueAt: laterDate,
-      repeat: 'weekly',
-      priority: 'low',
-      completedAt: null,
-      snoozedUntil: null,
-      firedAt: null,
-      lastOccurrenceAt: null,
-      missed: false,
-      notifyBrowser: false,
-      action: { type: 'openApp', appId: 'flashcards' },
-      createdAt: now - 900_000,
-      updatedAt: now - 900_000,
-    },
-    {
-      id: 'rem-done-sample',
-      title: 'Push Dream Kick PWA sprite fix',
-      dueAt: now - 7_200_000,
-      repeat: 'none',
-      priority: 'low',
-      completedAt: now - 3_600_000,
-      snoozedUntil: null,
-      firedAt: now - 7_200_000,
-      lastOccurrenceAt: null,
-      missed: false,
-      notifyBrowser: false,
-      action: { type: 'none' },
-      createdAt: now - 14_400_000,
-      updatedAt: now - 3_600_000,
-    },
-  ];
-
-  return { version: 1, reminders };
-}
 
 export const LEGACY_TOOL_ID_MAP: Record<string, string> = {
   'json-formatter': 'json-tool',
@@ -158,10 +35,11 @@ export function migrateLegacyReminderSnapshot(snapshot: RemindersSnapshot): {
 }
 
 // Renderer-facing adapter for the main-process reminders table (Phase 6e, item 2).
-// When the Electron preload is present, all reads/writes go over IPC
-// (`scheduler:reminders` / `scheduler:save`) — the table is the single source of
-// truth. When absent (tests, Stage A), falls back to the StorageService `reminders.v1` blob.
-interface RemindersTableClient {
+// The table is the single source of truth: all reads and writes go over IPC
+// (`scheduler:reminders` / `scheduler:save`). The Stage A `reminders.v1` KV blob is
+// no longer a live storage path; main imports it once at startup
+// (see `src/main/scheduler/remindersTableStore.ts`).
+export interface RemindersTableClient {
   getReminders(): Promise<ReminderItem[]>;
   saveReminders(items: ReminderItem[]): Promise<unknown>;
 }
@@ -174,11 +52,19 @@ function getSorenTableClient(): RemindersTableClient | null {
   };
 }
 
+const NO_MAIN_PROCESS: Result<never> = err({
+  code: 'UNKNOWN',
+  message: 'Reminders are stored by the Soren desktop app.',
+  details:
+    'The browser preview has no main process. Run Soren through Electron (npm run electron) to read and write reminders.',
+  retryable: true,
+});
+
 export class MockRemindersService implements RemindersService {
   private readonly tableClient: RemindersTableClient | null;
 
-  constructor(private readonly getStorage: () => StorageService) {
-    this.tableClient = getSorenTableClient();
+  constructor(tableClient: RemindersTableClient | null = getSorenTableClient()) {
+    this.tableClient = tableClient;
   }
 
   async loadAll(): Promise<Result<RemindersSnapshot>> {
@@ -206,34 +92,9 @@ export class MockRemindersService implements RemindersService {
       return ok({ version: 1, reminders: [] });
     }
 
-    if (this.tableClient) {
-      const items = await this.tableClient.getReminders();
-      return ok({ version: 1, reminders: items });
-    }
-    return this.loadAllLegacy();
-  }
-
-  private async loadAllLegacy(): Promise<Result<RemindersSnapshot>> {
-    const res = await this.getStorage().get<unknown>(STORAGE_KEYS.REMINDERS);
-    if (!res.ok) {
-      return err(res.error);
-    }
-    if (res.value === null) {
-      return ok(createSeedRemindersSnapshot());
-    }
-    const parsed = RemindersSnapshotSchema.safeParse(res.value);
-    if (!parsed.success) {
-      return err({
-        code: 'INVALID',
-        message: 'Saved reminders payload was invalid.',
-        retryable: true,
-      });
-    }
-    const { snapshot, migrated } = migrateLegacyReminderSnapshot(parsed.data);
-    if (migrated) {
-      await this.getStorage().set(STORAGE_KEYS.REMINDERS, snapshot);
-    }
-    return ok(snapshot);
+    if (!this.tableClient) return NO_MAIN_PROCESS;
+    const items = await this.tableClient.getReminders();
+    return ok({ version: 1, reminders: items });
   }
 
   async saveAll(snapshot: RemindersSnapshot): Promise<Result<void>> {
@@ -245,10 +106,8 @@ export class MockRemindersService implements RemindersService {
         retryable: true,
       });
     }
-    if (this.tableClient) {
-      await this.tableClient.saveReminders(snapshot.reminders);
-      return ok(undefined);
-    }
-    return this.getStorage().set(STORAGE_KEYS.REMINDERS, snapshot);
+    if (!this.tableClient) return NO_MAIN_PROCESS;
+    await this.tableClient.saveReminders(snapshot.reminders);
+    return ok(undefined);
   }
 }

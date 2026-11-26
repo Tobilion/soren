@@ -50,7 +50,7 @@ function buildDefaultServices(): SorenServices {
     console: new MockConsoleService(getActiveStorage),
     notesQuick: new MockNotesQuickService(getActiveStorage),
     notes: new MockNotesService(getActiveStorage),
-    reminders: new MockRemindersService(getActiveStorage),
+    reminders: new MockRemindersService(),
     flashcards: new MockFlashcardsService(getActiveStorage),
     focus: new MockFocusService(getActiveStorage),
     platform: new MockPlatformService(),

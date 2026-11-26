@@ -17,7 +17,7 @@ Current keys (`src/core/storage.ts`):
 | `workspaces.v1`, `dock.v1`, `scenes.v1` | shell state |
 | `shortcuts.v1`, `notifications.v1`, `palette.recents.v1` | shell |
 | `ask.history.v1`, `notes.v1`, `notes`... (`notes.*`) | notes/tooling |
-| `reminders.v1` | reminders module (scheduler, 6e) |
+| `reminders.v1` | **Legacy only**: read once by main at startup to import Stage A reminders into the `reminders` table. Never written by the renderer (Phase 6e item 2). |
 | `flashcards.v1`, `flashcards.ui.v1` | flashcards |
 | `toolbox.ui.v1`, `tool.history.v1` | tools |
 | `focus.sessions.v1`, `focus.settings.v1`, `timers.v1` | focus/timers |
@@ -29,6 +29,7 @@ Current keys (`src/core/storage.ts`):
 | Table | Phase | Notes |
 |---|---|---|
 | `storage_kv` | 6c | KV engine itself |
+| `reminders` | 6e | Single source of truth for reminders (id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt). Written by the renderer over `scheduler:save`, ticked/fired by the main scheduler. |
 
 ## Tier 3 — Atomic JSON files (`src/main/storage/atomicJson.ts`)
 
@@ -49,3 +50,20 @@ Current keys (`src/core/storage.ts`):
 Rule: nothing is stored in two places. Where the old `MockStorageService` (localStorage)
 held something, the new durable home is the tier in the table above — migration from
 Stage A is 6d. See `docs/audit/MAPPING.md` §15 for data locations.
+
+## Reminders ownership (Phase 6e)
+
+- The main-process `reminders` table is the only live store. The renderer reads it over
+  `scheduler:reminders` and writes the full pending list over `scheduler:save`.
+- The main scheduler is the only component that ticks, fires notifications and writes
+  `firedAt` / `lastOccurrenceAt` / `missed`. The renderer has no scheduler timer and
+  never dispatches a reminder notification.
+- `scheduler:save` re-arms the single next-due timer immediately, so a reminder created
+  for "now" fires without waiting for the cap.
+- A stale renderer snapshot (loaded before a fire) cannot rewind an occurrence: the table
+  keeps the already-fired state when `dueAt` and snooze are unchanged
+  (`preserveFiredState` in `src/main/scheduler/remindersTableStore.ts`).
+- `reminders.v1` is read exactly once at startup to import Stage A reminders (idempotent,
+  deduplicated by id). It is never written again. Without a main process (browser
+  preview), the Reminders App reports that it needs the desktop app instead of falling
+  back to the blob.

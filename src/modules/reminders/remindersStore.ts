@@ -1,12 +1,7 @@
 import { create } from 'zustand';
 import { nowMs } from '@/core/clock';
 import { executeReminderAction } from '@/core/scheduler/dispatchReminder';
-import {
-  completeReminderItem,
-  computeNextTickDelayMs,
-  evaluateRemindersTick,
-  snoozeReminderItem,
-} from '@/core/scheduler/scheduler';
+import { completeReminderItem, snoozeReminderItem } from '@/core/scheduler/scheduler';
 import { searchIndex } from '@/core/search/searchIndex';
 import { getServices } from '@/services';
 import type { ReminderItem } from '@/services/reminders/reminders.types';
@@ -22,7 +17,6 @@ import {
   applyReminderPatch,
   buildCreatedReminderItem,
   buildRemindersSearchProvider,
-  claimAndDispatchReminders,
   createRemindersRuntimeSubscriptions,
   persistRemindersUi,
   REMINDERS_UI_KEY,
@@ -34,16 +28,8 @@ import {
 
 export type { RemindersFilter, RemindersLoadState, RemindersViewMode };
 
-let activeTimeout: ReturnType<typeof setTimeout> | null = null;
 let runtimeUnsub: (() => void) | null = null;
 let schedulerRefs = 0;
-
-function clearScheduledTimer(): void {
-  if (activeTimeout) {
-    clearTimeout(activeTimeout);
-    activeTimeout = null;
-  }
-}
 
 export const useRemindersStore = create<RemindersStore>((set, get) => {
   const persistUi = () => {
@@ -71,18 +57,6 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
     set({ saveError: null });
     get().syncSearchProvider();
     return true;
-  };
-
-  const scheduleNextTick = () => {
-    clearScheduledTimer();
-    if (schedulerRefs <= 0) return;
-    const delay = computeNextTickDelayMs(get().reminders, nowMs(), 15_000);
-    activeTimeout = setTimeout(() => {
-      activeTimeout = null;
-      void get()
-        .evaluateNow(true)
-        .then(() => scheduleNextTick());
-    }, delay);
   };
 
   const initNow = nowMs();
@@ -159,8 +133,7 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
         return;
       }
 
-      const tick = evaluateRemindersTick(res.value.reminders, nowMs());
-      const finalReminders = tick.changed ? tick.updatedReminders : res.value.reminders;
+      const finalReminders = res.value.reminders;
       const missedBatch = finalReminders
         .filter((r) => r.completedAt === null && r.missed)
         .map((r) => r.id);
@@ -179,25 +152,14 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
         saveError: null,
       });
 
-      if (tick.changed) await persist(finalReminders);
-      else get().syncSearchProvider();
-
-      if (tick.dueItems.length > 0) claimAndDispatchReminders(tick.dueItems, false);
-      scheduleNextTick();
+      // The main process owns ticking, firing and persistence (Phase 6e, item 2):
+      // the renderer only reflects the table and never dispatches notifications.
+      get().syncSearchProvider();
     },
 
-    evaluateNow: async (triggerActionsForMissed = true) => {
+    evaluateNow: async () => {
       if (get().loadState !== 'ready') return;
-      const tick = evaluateRemindersTick(get().reminders, nowMs());
-      if (!tick.changed) return;
-
-      const missedBatch = Array.from(
-        new Set([...get().missedBatchIds, ...tick.missedItems.map((m) => m.id)]),
-      );
-      set({ reminders: tick.updatedReminders, missedBatchIds: missedBatch });
-      await persist(tick.updatedReminders);
-      claimAndDispatchReminders(tick.dueItems, triggerActionsForMissed);
-      scheduleNextTick();
+      await get().load(true);
     },
 
     addQuickReminder: async (rawText) => {
@@ -220,8 +182,7 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
       const next = [item, ...get().reminders];
       set({ reminders: next });
       await persist(next);
-      await get().evaluateNow(true);
-      scheduleNextTick();
+      await get().evaluateNow();
       return item;
     },
 
@@ -232,8 +193,7 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
       );
       set({ reminders: next });
       await persist(next);
-      await get().evaluateNow(true);
-      scheduleNextTick();
+      await get().evaluateNow();
     },
 
     moveReminderToDate: async (id, targetDayStartMs) => {
@@ -261,8 +221,7 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
         actionLabel: 'Undo',
         onAction: () => void get().restoreSnapshotItem(prev),
       });
-      await get().evaluateNow(true);
-      scheduleNextTick();
+      await get().evaluateNow();
       return true;
     },
 
@@ -292,7 +251,6 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
         actionLabel: 'Undo',
         onAction: () => void get().restoreSnapshotItem(prev),
       });
-      scheduleNextTick();
     },
 
     reopenReminder: async (id) => {
@@ -302,7 +260,6 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
       );
       set({ reminders: next });
       await persist(next);
-      scheduleNextTick();
     },
 
     snoozeReminder: async (id, option) => {
@@ -321,7 +278,6 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
         tone: 'info',
         source: 'reminders',
       });
-      scheduleNextTick();
     },
 
     deleteReminder: async (id) => {
@@ -341,7 +297,6 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
           onAction: () => void get().restoreSnapshotItem(prev),
         });
       }
-      scheduleNextTick();
     },
 
     restoreSnapshotItem: async (snapshot) => {
@@ -356,7 +311,6 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
           : get().missedBatchIds,
       });
       await persist(next);
-      scheduleNextTick();
     },
 
     runActionForReminder: async (id) => {
@@ -369,16 +323,10 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
     startScheduler: () => {
       schedulerRefs += 1;
       if (get().loadState === 'idle') void get().load();
-      else scheduleNextTick();
 
       if (!runtimeUnsub) {
         runtimeUnsub = createRemindersRuntimeSubscriptions({
           onClockOrResume: () => {
-            void get()
-              .evaluateNow(true)
-              .then(() => scheduleNextTick());
-          },
-          onExternalStorageChange: () => {
             void get().load(true);
           },
         });
@@ -387,7 +335,6 @@ export const useRemindersStore = create<RemindersStore>((set, get) => {
       return () => {
         schedulerRefs = Math.max(0, schedulerRefs - 1);
         if (schedulerRefs === 0) {
-          clearScheduledTimer();
           runtimeUnsub?.();
           runtimeUnsub = null;
         }

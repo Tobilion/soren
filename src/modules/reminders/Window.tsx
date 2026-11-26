@@ -249,7 +249,7 @@ export function RemindersWindow(_props: WindowProps): React.ReactElement {
               className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--danger-soft)] text-xs text-[var(--danger)]"
             >
               <span>Save failed: {s.saveError}</span>
-              <Button size="sm" variant="secondary" onClick={() => void s.evaluateNow(false)}>
+              <Button size="sm" variant="secondary" onClick={() => void s.evaluateNow()}>
                 Retry
               </Button>
             </div>
