@@ -10,6 +10,7 @@ import { validateChannelOutput, type WindowSorenApi } from '@/contract/ipc';
 // Registers the main -> renderer event channels (Phase 6e items 3 and 5).
 import '@/contract/reminderAction';
 import '@/contract/dnd';
+import '@/contract/serviceStatus';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,

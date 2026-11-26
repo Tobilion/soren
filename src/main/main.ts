@@ -10,13 +10,20 @@
 // Phase 6c additions: real SQLite-backed StorageService (`storage/soren.db`,
 // node:sqlite — verified in Electron 45.4.1), exposed over the typed IPC bridge.
 
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, utilityProcess } from 'electron';
+import path from 'node:path';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
 import { DND_CHANGED_CHANNEL } from '@/contract/dnd';
 import { REMINDER_SNOOZED_CHANNEL } from '@/contract/reminderAction';
+import {
+  SERVICES_WATCH_CHANNEL,
+  SUPERVISED_SERVICE_IDS,
+} from '@/contract/serviceStatus';
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { createLifecycleCoordinator } from './lifecycle/shutdown';
+import { createServiceSupervisor, type ServiceChild } from './services/supervisor';
+import { registerServiceIpcHandlers } from './services/supervisorIpc';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
 import { createDndController, registerDndIpcHandlers, type DndController } from './notifications/dnd';
 import { createWindow } from './window/createWindow';
@@ -47,6 +54,7 @@ let reminderScheduler: ReminderScheduler | null = null;
 let reminderDelivery: ReminderActionDelivery | null = null;
 let dndController: DndController | null = null;
 let trayManager: TrayManagerHandle | null = null;
+let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | null = null;
 let isQuitting = false;
 let firstRunExplained = false;
 
@@ -82,6 +90,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(async () => {
+  const bootStartedAt = Date.now();
   // Single source of truth for app data dirs — set before any service reads a path.
   setElectronUserData(app.getPath('userData'));
   startCrashLogging();
@@ -116,6 +125,22 @@ app.whenReady().then(async () => {
   dndController = await createDndController(createElectronStorage(store));
   registerDndIpcHandlers(dndController);
 
+  // 6g: engines run in utility processes under the supervisor. They are STARTED
+  // after the renderer's first paint (see did-finish-load below), never before.
+  serviceSupervisor = createServiceSupervisor({
+    ids: SUPERVISED_SERVICE_IDS,
+    spawn: (id) => {
+      const child = utilityProcess.fork(path.join(__dirname, 'service-worker.mjs'), [], {
+        serviceName: `soren-${id}`,
+        env: { ...process.env, SOREN_SERVICE_ID: id },
+      });
+      return child as unknown as ServiceChild;
+    },
+    onStatus: (statuses) => sendToRenderer(SERVICES_WATCH_CHANNEL, statuses),
+  });
+  registerServiceIpcHandlers(serviceSupervisor);
+  lifecycle.registerStoppable({ stop: () => serviceSupervisor?.stopAll() });
+
   const { x, y, width, height } = readWindowState();
   mainWindow = createWindow({ x, y, width, height });
   setMainWindow(mainWindow);
@@ -149,7 +174,15 @@ app.whenReady().then(async () => {
     },
   });
   const setRendererReady = (ready: boolean) => reminderDelivery?.setReady(ready);
-  win.webContents.on('did-finish-load', () => setRendererReady(true));
+  win.webContents.on('did-finish-load', () => {
+    setRendererReady(true);
+    sendToRenderer(SERVICES_WATCH_CHANNEL, serviceSupervisor?.getStatuses() ?? []);
+    logMainEvent(
+      `Renderer first paint ${Date.now() - bootStartedAt}ms after appReady; starting engines in background.`,
+    );
+    // Defer to the next tick so paint/input are never blocked by engine startup.
+    setImmediate(() => serviceSupervisor?.startAll());
+  });
   win.webContents.on('did-start-loading', () => setRendererReady(false));
   win.webContents.on('render-process-gone', () => setRendererReady(false));
   win.on('closed', () => setRendererReady(false));
