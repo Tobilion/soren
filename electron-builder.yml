@@ -1,0 +1,28 @@
+appId: com.tobil.soren
+productName: Soren
+copyright: Copyright (c) 2026 Tobi
+directories:
+  output: release
+  buildResources: assets
+files:
+  - dist/**
+  - assets/**
+  - package.json
+win:
+  icon: assets/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  perMachine: false
+  allowElevation: false
+  oneClick: false
+  runAfterFinish: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+# Code signing is intentionally not configured (no certificate available).
+# The unsigned installer triggers a SmartScreen warning on first run; see docs/SECURITY.md.

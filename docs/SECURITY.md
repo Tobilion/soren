@@ -19,3 +19,16 @@ then any renderer that can reach the channel may invoke it.
 - **Value cap:** 5 MB (`STORAGE_VALUE_MAX_BYTES`), enforced in `StorageService`.
 - **`clear()` requires a non-empty allowed prefix.**
 - **TLS/origin scoping** lives in the renderer app; main channels are validated only as above.
+
+## Code signing (Phase 6f) — NOT DONE
+
+The NSIS installer produced by `npm run dist` is **unsigned**: no Authenticode
+certificate is available in this environment, and `electron-builder.yml` has no
+`certificateFile`/`sign` configuration. Consequences:
+
+- Windows SmartScreen will warn "Windows protected your PC" on first run. The user
+  must choose "More info → Run anyway". This is an OS warning about publisher
+  identity, not a Soren-specific defect.
+- There is no enforced publisher identity or tamper signature yet.
+- Signing requires obtaining an OV/EV code-signing certificate and adding its
+  configuration to `electron-builder.yml`; it is deliberately out of scope here.

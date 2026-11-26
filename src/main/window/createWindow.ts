@@ -30,8 +30,17 @@ export interface CreateWindowOptions {
   height?: number;
 }
 
+/** Dev loads the Vite server; packaged builds load the built renderer from dist/. */
+export function resolveRendererTarget(
+  dirname: string,
+  devUrl?: string,
+): { kind: 'url'; url: string } | { kind: 'file'; file: string } {
+  return devUrl
+    ? { kind: 'url', url: devUrl }
+    : { kind: 'file', file: path.join(dirname, '../index.html') };
+}
+
 export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
-  const isDev = Boolean(process.env.SOREN_DEV_URL);
   const win = new BrowserWindow({
     x: options.x,
     y: options.y,
@@ -44,9 +53,14 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-      preload: path.join(__dirname, '../preload/preload.js'),
+      preload: path.join(__dirname, '../preload/preload.cjs'),
     },
   });
+
+  // Dev loads the Vite server; packaged builds load the built renderer from dist/.
+  const target = resolveRendererTarget(__dirname, process.env.SOREN_DEV_URL);
+  if (target.kind === 'url') void win.loadURL(target.url);
+  else void win.loadFile(target.file);
 
   // Block navigation except the allow-listed origins (renderer + dev server).
   win.webContents.on('will-navigate', (event, url) => {
@@ -58,6 +72,5 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
   // window.open is denied; renderer uses the in-app workspace instead.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  void isDev;
   return win;
 }
