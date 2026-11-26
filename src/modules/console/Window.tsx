@@ -4,6 +4,7 @@ import type { CommandOutputLine, WindowProps } from '@/contract';
 import { getLastConsoleHandoff } from '@/core/commands';
 import type { ConsoleCommandPlan, ConsoleInterpretation } from '@/core/commandMatcher';
 import { eventBus } from '@/core/eventBus';
+import { useServiceStatusStore } from '@/core/services/serviceStatusStore';
 import { getServices } from '@/services';
 import type { ConsoleHistoryEntry, ConsoleRunHandle } from '@/services/console/console.types';
 import { Badge, Button, EmptyState, ErrorState, Skeleton } from '@/ui/primitives';
@@ -36,8 +37,18 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
 
   const [refreshTick, setRefreshTick] = React.useState(0);
 
+  const consoleStatus = useServiceStatusStore((s) => s.statuses.find((x) => x.id === 'console'));
+  const retryConsole = useServiceStatusStore((s) => s.retry);
+  const engineBooting =
+    consoleStatus?.state === 'starting' || consoleStatus?.state === 'degraded';
+  const engineFailed = consoleStatus?.state === 'failed';
+
   const reloadHistory = React.useCallback(() => {
     setRefreshTick((t) => t + 1);
+  }, []);
+
+  React.useEffect(() => {
+    void useServiceStatusStore.getState().hydrate();
   }, []);
 
   React.useEffect(() => {
@@ -156,6 +167,33 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
       />
 
       <div className="flex-1 min-w-0 flex flex-col min-h-0 p-5 gap-3.5">
+        {engineBooting && (
+          <div
+            role="status"
+            data-testid="console-engine-starting"
+            className="rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--chrome-terminal-hover)]/35 p-2.5 space-y-1.5"
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--terminal-text)]">
+              <span>Starting Project Console…</span>
+              <span className="text-[var(--terminal-muted)]">{consoleStatus?.detail ?? ''}</span>
+            </div>
+            <div className="h-1 rounded bg-[var(--chrome-terminal-hover)] overflow-hidden">
+              <div className="h-1 w-2/5 rounded bg-[var(--accent)] animate-pulse" />
+            </div>
+          </div>
+        )}
+        {engineFailed && (
+          <div
+            role="alert"
+            data-testid="console-engine-failed"
+            className="rounded-[var(--radius-md)] border border-[var(--ansi-red)] bg-[var(--danger-soft)] p-2.5 flex items-center justify-between gap-2 text-[11px] text-[var(--terminal-text)]"
+          >
+            <span>Project Console failed to start{consoleStatus?.detail ? `: ${consoleStatus.detail}` : ''}</span>
+            <Button size="sm" variant="secondary" onClick={() => retryConsole('console')}>
+              Retry
+            </Button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif-display text-2xl font-semibold text-[var(--terminal-text)]">
             Console
@@ -165,7 +203,11 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
               className="text-[11px] text-[var(--terminal-muted)] whitespace-nowrap"
               data-testid="console-mode-status"
             >
-              Offline · deterministic
+              {engineBooting
+                ? 'Starting · AI off'
+                : engineFailed
+                  ? 'Unavailable · AI off'
+                  : 'Ready · AI off'}
             </span>
             <button
               type="button"
@@ -307,7 +349,11 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="start the dev server for oja"
+            placeholder={
+              engineBooting
+                ? 'Type now — your command is kept while Console starts'
+                : 'start the dev server for oja'
+            }
             aria-label="Console command input"
             data-testid="console-command-input"
             className="flex-1 min-w-0 h-11 px-4 rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--surface-terminal)] text-sm text-[var(--terminal-text)] placeholder:text-[var(--terminal-muted)] focus:outline-2 focus:outline-[var(--accent)]"

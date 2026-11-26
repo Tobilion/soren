@@ -4,6 +4,7 @@ import { Bell, BellOff, ChevronDown, Clock, Plus, Search } from 'lucide-react';
 import type { NetworkPulseSample } from '@/contract';
 import { nowDate, nowMs } from '@/core/clock';
 import { eventBus } from '@/core/eventBus';
+import { useServiceStatusStore } from '@/core/services/serviceStatusStore';
 import { useFocusRuntime } from '@/services/focus/focusRuntime';
 import { computeActiveElapsedMs, formatStopwatchClock } from '@/services/focus/focusMath';
 import { getServices } from '@/services';
@@ -27,6 +28,12 @@ export function TopBar(): React.ReactElement {
 
   const activeFocus = useFocusRuntime((s) => s.active);
   const [, setFocusTick] = React.useState(0);
+
+  const serviceStatuses = useServiceStatusStore((s) => s.statuses);
+  const retryService = useServiceStatusStore((s) => s.retry);
+  React.useEffect(() => {
+    void useServiceStatusStore.getState().hydrate();
+  }, []);
 
   React.useEffect(() => {
     const timer = window.setInterval(() => setNow(nowDate()), 5_000);
@@ -68,6 +75,14 @@ export function TopBar(): React.ReactElement {
         return formatStopwatchClock(ms);
       })()
     : null;
+
+  const bootingServices = serviceStatuses.filter(
+    (s) => s.state === 'starting' || s.state === 'degraded' || s.state === 'failed',
+  );
+  const serviceChipLabel =
+    bootingServices.length > 0
+      ? `${bootingServices[0]!.id} ${bootingServices[0]!.state}…`
+      : 'Services ready';
 
   return (
     <header className="fixed top-0 left-0 right-0 z-[var(--z-topbar)] h-9 px-4 flex items-center justify-between select-none border-b border-[var(--border)] bg-[var(--topbar-bg)] backdrop-blur-[var(--glass-blur)]">
@@ -119,6 +134,39 @@ export function TopBar(): React.ReactElement {
             </span>
           </button>
         )}
+
+        <Menu
+          trigger={
+            <button
+              type="button"
+              data-hit-target="topbar"
+              data-testid="topbar-service-chip"
+              aria-label={`Service status: ${serviceChipLabel}`}
+              className="inline-flex items-center gap-1.5 min-h-8 min-w-8 px-2 rounded-[var(--radius-sm)] text-xs text-[var(--text-muted)] hover:bg-[var(--surface-2)] cursor-pointer whitespace-nowrap"
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  bootingServices.length === 0
+                    ? 'bg-[var(--ok)]'
+                    : bootingServices.some((s) => s.state === 'failed')
+                      ? 'bg-[var(--danger)]'
+                      : 'bg-[var(--warn)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{serviceChipLabel}</span>
+            </button>
+          }
+          items={serviceStatuses.map((status) => ({
+            id: status.id,
+            label: `${status.id}: ${status.state}${status.detail ? ` — ${status.detail}` : ''}${
+              status.retryable ? ' (click to retry)' : ''
+            }`,
+            onSelect: () => {
+              if (status.retryable) retryService(status.id);
+            },
+          }))}
+        />
 
         <span className="tabular-nums font-medium text-[var(--text)] whitespace-nowrap px-1">
           {format(now, 'h:mm a')}
