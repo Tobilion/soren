@@ -4,6 +4,12 @@ dist/
 release/
 out/
 coverage/
+*.db
+*.db-wal
+*.db-shm
+logs/
+userData/
+src/engines/**/data/
 .DS_Store
 *.log
 .env*
