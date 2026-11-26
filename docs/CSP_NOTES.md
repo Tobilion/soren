@@ -57,4 +57,8 @@ base-uri 'self';
 frame-ancestors 'none';
 ```
 
+`frame-ancestors` is only effective when delivered as an HTTP header — Chromium
+ignores it in a `<meta>` CSP, so the meta policy in `index.html` omits it.
+
+
 Note: In Stage B (`BrowserWindow` with `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`), use a custom Electron protocol (e.g. `app://soren` registered as standard + secure) so `worker-src 'self'` and `new URL('./regexWorker.ts', import.meta.url)` resolve identically to Vite's localhost origin.

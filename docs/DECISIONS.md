@@ -124,6 +124,29 @@
 - **UI:** Settings → Backup → "Stage A prototype data" — "Export Stage A" (downloads JSON via `Blob` + anchor) and "Import Stage A" (file picker → invoke → status line), `data-testid`s `backup-stage-a-export` / `backup-stage-a-import`.
 - **Tests:** `src/main/storage/__tests__/stageAImport.test.ts`, `src/contract/__tests__/ipc.test.ts` (response schemas, see 6c).
 
+## Phase 6 fix-and-evidence pass
+
+- Defect fixed: a second instance called `app.quit()` but still ran `app.whenReady()`
+  startup work (log showed a second `[main] start`). Now guarded by `gotTheLock`;
+  the focus callback logs `Second instance requested focus`. Verified: second PID
+  exited 0, one `[main] start` line, focus event present, first window visible and
+  not minimized.
+- Renderer isolation probe (`scripts/phase6-probe.ts`, bundled with esbuild and run
+  in Electron): `typeof require === 'undefined'`, `typeof process === 'undefined'`,
+  CSP meta present, external `location.assign` blocked (URL unchanged), zero console
+  warnings/errors (a `frame-ancestors`-in-meta warning was fixed by moving only the
+  meta CSP; `docs/CSP_NOTES.md` documents that it belongs in an HTTP header).
+- 6e2: real renderer reports WebGL 2.0 (`WebKit WebGL`) and R16F float texture upload
+  succeeds; forcing `getContext('webgl2')` to return null in the renderer returns
+  the fallback condition, and `hasWebGL2Support()` null-context unit tests pass.
+- IPC security probes added: traversal/UNC keys, 6 MB value, wrong types and
+  undeclared channel all rejected (`src/contract/__tests__/ipcSecurityProbes.test.ts`).
+- Close-to-tray verified by sending WM_CLOSE: process stayed alive, window hidden.
+- Reproduce the probe: `npm run build && npm run electron:build`, then
+  `npx esbuild scripts/phase6-probe.ts --bundle --platform=node --target=node22 --format=cjs --external:electron --outfile=dist/probe/main.cjs`,
+  set `SOREN_PROBE_OUT` to a temp JSON path, then run
+  `node_modules\electron\dist\electron.exe dist\probe\main.cjs`.
+
 ## Phase 6 audit — debt and deferred items
 
 - Verdict: **PASS WITH NOTED RISKS**. Audit fix applied: `docs/IPC.md` now lists all

@@ -45,7 +45,10 @@ import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
 app.setAppUserModelId('com.tobil.soren');
 
 // Single instance: the second launch focuses the first window.
-installSingleInstance(app, () => focusWindow(mainWindow));
+const gotTheLock = installSingleInstance(app, () => {
+  logMainEvent('Second instance requested focus');
+  focusWindow(mainWindow);
+});
 
 let mainWindow: BrowserWindow | null = null;
 let store: SqliteStore | null = null;
@@ -90,6 +93,8 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(async () => {
+  // A second instance quits in installSingleInstance; do no startup work here.
+  if (!gotTheLock) return;
   const bootStartedAt = Date.now();
   // Single source of truth for app data dirs — set before any service reads a path.
   setElectronUserData(app.getPath('userData'));

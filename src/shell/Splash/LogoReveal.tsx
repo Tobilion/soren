@@ -22,18 +22,9 @@ export interface LogoRevealProps {
   className?: string;
 }
 
-export function hasWebGL2Support(): boolean {
-  if (typeof document === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2');
-    if (!gl) return false;
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { hasWebGL2Support } from './webglSupport';
+
+export { hasWebGL2Support };
 
 export function normalizeCssColorToHex(raw: string, fallback: string): string {
   const value = raw.trim();
