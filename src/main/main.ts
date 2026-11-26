@@ -15,9 +15,12 @@ import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
 import { DND_CHANGED_CHANNEL } from '@/contract/dnd';
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
+import { createLifecycleCoordinator } from './lifecycle/shutdown';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
 import { createDndController, registerDndIpcHandlers, type DndController } from './notifications/dnd';
 import { createWindow } from './window/createWindow';
+import { focusWindow } from './window/windowFocus';
+import { installSingleInstance } from './window/singleInstance';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import { createElectronStorage } from './storage/electronStorage';
@@ -33,10 +36,7 @@ import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
 app.setAppUserModelId('com.tobil.soren');
 
 // Single instance: the second launch focuses the first window.
-const gotTheLock = app.requestSingleInstanceLock();
-if (!gotTheLock) {
-  app.quit();
-}
+installSingleInstance(app, () => focusWindow(mainWindow));
 
 let mainWindow: BrowserWindow | null = null;
 let store: SqliteStore | null = null;
@@ -45,20 +45,33 @@ let reminderScheduler: ReminderScheduler | null = null;
 let reminderDelivery: ReminderActionDelivery | null = null;
 let dndController: DndController | null = null;
 let trayManager: TrayManagerHandle | null = null;
-let quitRequested = false;
+let isQuitting = false;
 let firstRunExplained = false;
+
+const lifecycle = createLifecycleCoordinator();
+
+// One idempotent teardown target covers every quit path (tray Quit, window close,
+// Windows session end). Tracked child processes are stopped first.
+lifecycle.registerStoppable({
+  stop: () => {
+    reminderDelivery?.setReady(false);
+    reminderDelivery = null;
+    trayManager?.destroy();
+    trayManager = null;
+    reminderScheduler?.stop();
+    reminderScheduler = null;
+    store?.close();
+    store = null;
+  },
+});
 
 /** Show and focus the main window (notification click, tray Open). */
 function showMainWindow(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
+  focusWindow(mainWindow);
 }
 
 app.on('second-instance', () => {
-  mainWindow?.show();
-  mainWindow?.focus();
+  focusWindow(mainWindow);
 });
 
 app.whenReady().then(async () => {
@@ -104,7 +117,7 @@ app.whenReady().then(async () => {
   // Close-to-tray: prevent the default close and keep Soren running via the tray.
   const win = mainWindow;
   win.on('close', (event) => {
-    if (quitRequested) return;
+    if (isQuitting) return;
     if (trayManager?.closeToTrayEnabled()) {
       event.preventDefault();
       win.hide();
@@ -166,8 +179,7 @@ app.whenReady().then(async () => {
 
   trayManager = createTrayManager({
     onOpen: () => {
-      mainWindow?.show();
-      mainWindow?.focus();
+      focusWindow(mainWindow);
     },
     onQuickCapture: () => {
       mainWindow?.show();
@@ -182,18 +194,24 @@ app.whenReady().then(async () => {
   });
 });
 
-// Closing the window goes to the tray (close-to-tray) unless quitting via tray/app.quit().
+// Every quit path uses the same idempotent teardown. `isQuitting` keeps the
+// close-to-tray handler from intercepting the window close during a real quit.
 app.on('before-quit', () => {
-  quitRequested = true;
+  isQuitting = true;
+  lifecycle.shutdown();
+});
+
+// Windows shutdown / logoff: stop children, scheduler, tray and storage before
+// the OS tears the process down. Electron's bundled typings omit `session-end`,
+// so the registration uses a narrow structural cast (the event is emitted on Windows).
+app.on('session-end' as 'will-quit', () => {
+  isQuitting = true;
+  lifecycle.shutdown();
+  app.quit();
 });
 
 app.on('will-quit', () => {
-  trayManager?.destroy();
-  trayManager = null;
-  reminderScheduler?.stop();
-  reminderScheduler = null;
-  store?.close();
-  store = null;
+  lifecycle.shutdown();
 });
 
 app.on('window-all-closed', () => {
