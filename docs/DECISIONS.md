@@ -124,7 +124,18 @@
 - **UI:** Settings → Backup → "Stage A prototype data" — "Export Stage A" (downloads JSON via `Blob` + anchor) and "Import Stage A" (file picker → invoke → status line), `data-testid`s `backup-stage-a-export` / `backup-stage-a-import`.
 - **Tests:** `src/main/storage/__tests__/stageAImport.test.ts`, `src/contract/__tests__/ipc.test.ts` (response schemas, see 6c).
 
-## Phase 6h — Repository and licensing
+## Phase 6 audit — debt and deferred items
+
+- Verdict: **PASS WITH NOTED RISKS**. Audit fix applied: `docs/IPC.md` now lists all
+  production channels with schema and permission (was missing).
+- `NOT RUN` (manual steps for Tobi): native Windows toast screenshot; visual status-chip
+  transitions in a live window (unit + main-log evidence only); `webRequest` network-on-launch
+  check; launcher happy-path from a spaced path (Node-missing failure path **RAN** from
+  `soren launchers test\`); 3-theme/animation/keyboard sweeps (Stage A features unchanged).
+- Needs decision: code-signing certificate (SmartScreen warning persists), license for
+  Soren's own code, and when to publish `THIRD_PARTY_NOTICES.md` before making the
+  private repo public. Chat panel is Phase 8; real engines are Phases 7-9.
+- No push performed. File list shown for approval before any push.
 
 - Remote: `https://github.com/Tobilion/soren.git`, added as `origin` (confirmed private by Tobi). No push without explicit approval of the file list.
 - `THIRD_PARTY_NOTICES.md`: **to be written before publishing**. Soren bundles React, Radix UI, Motion, Zod, Electron and other dependencies; their licenses must be enumerated when the repo is made public. License for Soren's own code: **unset — needs Tobi's decision** (private repo today, so no public license claim is made).
