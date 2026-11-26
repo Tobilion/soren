@@ -24,6 +24,8 @@ export interface ReminderSchedulerOptions {
   table?: ReturnType<typeof createRemindersTableStore>;
   /** Native notification sender; overridable in tests. */
   sendNotification?: (item: ReminderItem) => void;
+  /** Do-not-disturb gate: when false, no notification and no action event. */
+  shouldNotify?: () => boolean;
   /** Native notification click (item fired). */
   onNotificationClick?: (item: ReminderItem) => void;
   /** Called with missed reminders on startup (app was closed while due). */
@@ -73,6 +75,10 @@ export function startReminderScheduler(
   });
 
   function fire(item: ReminderItem): void {
+    if (options.shouldNotify && !options.shouldNotify()) {
+      logMainEvent(`Reminder suppressed by Do-not-disturb: ${item.id}`);
+      return;
+    }
     try {
       sendNotification(item);
       logMainEvent(`Reminder fired: ${item.id} "${item.title}" dueAt=${item.dueAt}`);

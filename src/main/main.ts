@@ -13,8 +13,10 @@
 import { app, BrowserWindow, dialog } from 'electron';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
+import { DND_CHANGED_CHANNEL } from '@/contract/dnd';
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
+import { createDndController, registerDndIpcHandlers, type DndController } from './notifications/dnd';
 import { createWindow } from './window/createWindow';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
 import { SqliteStore } from '@/core/storage/sqliteStore';
@@ -41,8 +43,8 @@ let store: SqliteStore | null = null;
 let remindersTable: ReturnType<typeof createRemindersTableStore> | null = null;
 let reminderScheduler: ReminderScheduler | null = null;
 let reminderDelivery: ReminderActionDelivery | null = null;
+let dndController: DndController | null = null;
 let trayManager: TrayManagerHandle | null = null;
-let dndEnabled = false;
 let quitRequested = false;
 let firstRunExplained = false;
 
@@ -90,6 +92,10 @@ app.whenReady().then(async () => {
     }
   }
 
+  // Item 5: main owns DND (tray and Settings UI read/write it over IPC).
+  dndController = await createDndController(createElectronStorage(store));
+  registerDndIpcHandlers(dndController);
+
   const { x, y, width, height } = readWindowState();
   mainWindow = createWindow({ x, y, width, height });
   setMainWindow(mainWindow);
@@ -129,6 +135,14 @@ app.whenReady().then(async () => {
   win.on('closed', () => setRendererReady(false));
   if (!win.webContents.isLoading()) setRendererReady(true);
 
+  // Tray toggles and IPC writes both flow through this listener.
+  dndController?.onChange((enabled) => {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send(DND_CHANGED_CHANNEL, { enabled });
+    }
+    trayManager?.refreshMenu();
+  });
+
   // 6e: real scheduler (reminders table) + tray icon (menu: Open, Quick capture,
   // Do-not-disturb, Quit) + close-to-tray.
   remindersTable = createRemindersTableStore(store);
@@ -141,13 +155,9 @@ app.whenReady().then(async () => {
     onMissed: (items) => {
       logMainEvent(`Missed reminders on startup: ${items.map((i) => i.id).join(', ') || 'none'}`);
     },
-    onFire: (item) => {
-      if (dndEnabled) {
-        logMainEvent(`Reminder suppressed by Do-not-disturb: ${item.id}`);
-        return;
-      }
-      reminderDelivery?.enqueue(item);
-    },
+    // DND suppresses the native notification and the action event (item 5).
+    shouldNotify: () => !(dndController?.isEnabled() ?? false),
+    onFire: (item) => reminderDelivery?.enqueue(item),
   });
   registerSchedulerIpcHandlers(reminderScheduler, remindersTable);
   // Item 2: import Stage A `reminders.v1` into the table (idempotent, dedupes by id).
@@ -163,12 +173,12 @@ app.whenReady().then(async () => {
       mainWindow?.show();
     },
     onDoNotDisturb: () => {
-      dndEnabled = !dndEnabled;
-      trayManager?.refreshMenu();
+      const controller = dndController;
+      if (controller) void controller.setEnabled(!controller.isEnabled());
     },
     onQuit: () => app.quit(),
     closeToTrayEnabled: true,
-    isDndEnabled: () => dndEnabled,
+    isDndEnabled: () => dndController?.isEnabled() ?? false,
   });
 });
 

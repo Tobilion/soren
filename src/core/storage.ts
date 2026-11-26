@@ -8,6 +8,7 @@ export const STORAGE_KEYS = {
   SCENES: 'scenes.v1',
   SHORTCUTS: 'shortcuts.v1',
   NOTIFICATIONS: 'notifications.v1',
+  DND: 'notifications.dnd.v1',
   PALETTE_RECENTS: 'palette.recents.v1',
   ASK_HISTORY: 'ask.history.v1',
   NOTES: 'notes.v1',

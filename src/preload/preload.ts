@@ -7,8 +7,9 @@
 
 import { contextBridge, ipcRenderer } from 'electron';
 import { validateChannelOutput, type WindowSorenApi } from '@/contract/ipc';
-// Registers the main -> renderer event channels (Phase 6e item 3) in this bundle.
+// Registers the main -> renderer event channels (Phase 6e items 3 and 5).
 import '@/contract/reminderAction';
+import '@/contract/dnd';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,

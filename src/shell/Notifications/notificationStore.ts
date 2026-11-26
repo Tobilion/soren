@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 import {
+  DND_CHANGED_CHANNEL,
+  DND_GET_CHANNEL,
+  DND_SET_CHANNEL,
+  type DndState,
+} from '@/contract/dnd';
+import {
   NotificationStoreStateSchema,
   type NotificationItem,
   type NotificationStoreState,
@@ -35,7 +41,23 @@ function persistState(dnd: boolean, items: NotificationItem[]): void {
     dnd,
     items: items.slice(0, 60),
   };
+  // In Electron, DND is owned by main (notifications.dnd.v1); the `dnd` field here
+  // is kept only for the browser preview and is ignored when hydrating under IPC.
   void getServices().storage.set(STORAGE_KEYS.NOTIFICATIONS, payload);
+}
+
+function hasMainDnd(): boolean {
+  return typeof window !== 'undefined' && !!window.soren;
+}
+
+async function readMainDnd(): Promise<boolean | null> {
+  if (!hasMainDnd()) return null;
+  try {
+    const res = await window.soren.invoke<DndState>(DND_GET_CHANNEL, {});
+    return res.enabled;
+  } catch {
+    return null;
+  }
 }
 
 export const useNotificationStore = create<NotificationStore>((set, get) => ({
@@ -45,17 +67,20 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   hydrated: false,
 
   hydrate: async () => {
-    const res = await getServices().storage.get<unknown>(STORAGE_KEYS.NOTIFICATIONS);
+    const [res, mainDnd] = await Promise.all([
+      getServices().storage.get<unknown>(STORAGE_KEYS.NOTIFICATIONS),
+      readMainDnd(),
+    ]);
     if (!res.ok || res.value === null) {
-      set({ items: [], dnd: false, hydrated: true });
+      set({ items: [], dnd: mainDnd ?? false, hydrated: true });
       return;
     }
     const parsed = NotificationStoreStateSchema.safeParse(res.value);
     if (!parsed.success) {
-      set({ items: [], dnd: false, hydrated: true });
+      set({ items: [], dnd: mainDnd ?? false, hydrated: true });
       return;
     }
-    set({ items: parsed.data.items, dnd: parsed.data.dnd, hydrated: true });
+    set({ items: parsed.data.items, dnd: mainDnd ?? parsed.data.dnd, hydrated: true });
   },
 
   pushNotification: (input) => {
@@ -82,6 +107,12 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   setDnd: (dnd) => {
     set({ dnd });
     persistState(dnd, get().items);
+    if (hasMainDnd()) {
+      void window.soren
+        .invoke<DndState>(DND_SET_CHANNEL, { enabled: dnd })
+        .then((res) => set({ dnd: res.enabled }))
+        .catch(() => undefined);
+    }
   },
 
   setPanelOpen: (panelOpen) => set({ panelOpen }),
@@ -107,6 +138,13 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 }));
 
 export function connectNotificationToastBridge(): void {
+  // Tray toggles DND in main; keep the renderer copy in sync.
+  if (hasMainDnd()) {
+    window.soren.on<DndState>(DND_CHANGED_CHANNEL, (state) => {
+      useNotificationStore.setState({ dnd: state.enabled });
+    });
+  }
+
   registerToastBridge({
     shouldSuppressPopup: (toast) => {
       if (!useNotificationStore.getState().dnd) return false;

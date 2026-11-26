@@ -17,6 +17,7 @@ Current keys (`src/core/storage.ts`):
 | `workspaces.v1`, `dock.v1`, `scenes.v1` | shell state |
 | `shortcuts.v1`, `notifications.v1`, `palette.recents.v1` | shell |
 | `ask.history.v1`, `notes.v1`, `notes`... (`notes.*`) | notes/tooling |
+| `notifications.dnd.v1` | **Main-owned** Do-not-disturb flag (Phase 6e item 5); tray and UI read/write it over `dnd:get` / `dnd:set`, main broadcasts `dnd:changed`. The renderer's `notifications.v1` `dnd` field is a legacy mirror and is ignored on hydrate under IPC. |
 | `reminders.v1` | **Legacy only**: read once by main at startup to import Stage A reminders into the `reminders` table. Never written by the renderer (Phase 6e item 2). |
 | `flashcards.v1`, `flashcards.ui.v1` | flashcards |
 | `toolbox.ui.v1`, `tool.history.v1` | tools |
@@ -67,3 +68,11 @@ Stage A is 6d. See `docs/audit/MAPPING.md` §15 for data locations.
   deduplicated by id). It is never written again. Without a main process (browser
   preview), the Reminders App reports that it needs the desktop app instead of falling
   back to the blob.
+
+## Do-not-disturb ownership (Phase 6e, item 5)
+
+- `notifications.dnd.v1` is the only source of truth for DND, owned by main. The tray
+  menu and Settings UI use `dnd:get` / `dnd:set` over IPC; main broadcasts
+  `dnd:changed` so both views stay in sync.
+- When DND is on, the scheduler skips both the native notification and the
+  `reminder:action` event (no in-app toast or action execution).

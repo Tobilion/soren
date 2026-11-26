@@ -166,4 +166,19 @@ describe('ReminderScheduler (Phase 6e)', () => {
       vi.useRealTimers();
     }
   });
+
+  it('DND gate suppresses both the notification and the action event (item 5)', () => {
+    table.saveAll([makeItem('dnd-suppressed', { dueAt: Date.now() - 1 })]);
+    const notified: string[] = [];
+    const delivered: string[] = [];
+    const scheduler = startReminderScheduler(store, {
+      table,
+      sendNotification: (item) => notified.push(item.id),
+      shouldNotify: () => false,
+      onFire: (item) => delivered.push(item.id),
+    });
+    expect(notified).toEqual([]);
+    expect(delivered).toEqual([]);
+    scheduler.stop();
+  });
 });
