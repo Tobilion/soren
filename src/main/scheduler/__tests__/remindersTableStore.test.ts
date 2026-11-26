@@ -52,6 +52,22 @@ describe('RemindersTableStore (Phase 6e)', () => {
     ).toThrow();
   });
 
+  it('saveAll preserves fired state when a stale renderer snapshot re-saves the same occurrence', () => {
+    const dueAt = 1_700_000_000_000;
+    table.saveAll([makeItem('stale-fire', { dueAt })]);
+    // Main scheduler fires the occurrence.
+    table.saveAll([
+      makeItem('stale-fire', { dueAt, firedAt: dueAt + 5, lastOccurrenceAt: dueAt, missed: true, updatedAt: dueAt + 5 }),
+    ]);
+    // A renderer snapshot loaded before the fire re-saves the item without fired fields.
+    table.saveAll([makeItem('stale-fire', { dueAt })]);
+
+    const saved = table.listPending().find((i) => i.id === 'stale-fire');
+    expect(saved?.lastOccurrenceAt).toBe(dueAt);
+    expect(saved?.firedAt).toBe(dueAt + 5);
+    expect(saved?.missed).toBe(true);
+  });
+
   it('importStageAReminders: imports Stage A snapshot into the table, dedupes on re-import', async () => {
     await seedStageA([makeItem('imported-1'), makeItem('imported-2')]);
     const result = await importStageAReminders(storage, table);

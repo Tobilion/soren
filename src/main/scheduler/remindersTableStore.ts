@@ -23,6 +23,7 @@ const REMINDERS_TABLE_MIGRATION = {
     firedAt INTEGER,
     missed INTEGER NOT NULL DEFAULT 0,
     createdAt INTEGER,
+    lastOccurrenceAt INTEGER,
     updatedAt INTEGER NOT NULL
   )`,
 } as const;
@@ -45,6 +46,7 @@ export function createRemindersTableStore(store: SqliteStore): {
     completedAt: number | null;
     firedAt: number | null;
     missed: number;
+    lastOccurrenceAt: number | null;
     createdAt: number | null;
     updatedAt: number;
   };
@@ -57,33 +59,58 @@ export function createRemindersTableStore(store: SqliteStore): {
       repeat: JSON.parse(row.repeat) as ReminderItem['repeat'],
       completedAt: row.completedAt ?? null,
       firedAt: row.firedAt ?? null,
+      lastOccurrenceAt: row.lastOccurrenceAt ?? null,
       missed: row.missed === 1,
       createdAt: row.createdAt ?? row.updatedAt,
       updatedAt: row.updatedAt,
     });
 
+  const readAll = (): ReminderItem[] => {
+    const rows = store.all<ReminderRow>(
+      'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt FROM reminders ORDER BY updatedAt DESC',
+    );
+    return rows.map(toItem);
+  };
+
+  /**
+   * A renderer snapshot loaded before the main scheduler fired an occurrence can be
+   * saved back with stale fired fields. Preserve the already-fired state when the
+   * incoming item targets the same occurrence (same dueAt and snooze), so the
+   * scheduler never fires the same occurrence twice.
+   */
+  const preserveFiredState = (incoming: ReminderItem, previous: ReminderItem | undefined): ReminderItem => {
+    if (!previous || previous.lastOccurrenceAt === null) return incoming;
+    const sameOccurrence =
+      previous.dueAt === incoming.dueAt &&
+      (previous.snoozedUntil ?? null) === (incoming.snoozedUntil ?? null);
+    if (!sameOccurrence || incoming.lastOccurrenceAt === previous.lastOccurrenceAt) return incoming;
+    return {
+      ...incoming,
+      firedAt: previous.firedAt,
+      lastOccurrenceAt: previous.lastOccurrenceAt,
+      missed: previous.missed,
+    };
+  };
+
   return {
     listPending(): ReminderItem[] {
       const rows = store.all<ReminderRow>(
-        'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, createdAt, updatedAt FROM reminders WHERE completedAt IS NULL ORDER BY dueAt ASC, id ASC',
+        'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt FROM reminders WHERE completedAt IS NULL ORDER BY dueAt ASC, id ASC',
       );
       return rows.map(toItem);
     },
-    listAll(): ReminderItem[] {
-      const rows = store.all<ReminderRow>(
-        'SELECT id, title, dueAt, repeat, completedAt, firedAt, missed, createdAt, updatedAt FROM reminders ORDER BY updatedAt DESC',
-      );
-      return rows.map(toItem);
-    },
+    listAll: readAll,
 
     saveAll(items: ReminderItem[]): void {
       const valid = items.map((item) => ReminderItemSchema.parse(item));
+      const previous = new Map(readAll().map((item) => [item.id, item]));
       store.exec('BEGIN IMMEDIATE');
       try {
         store.run('DELETE FROM reminders WHERE completedAt IS NULL');
-        for (const item of valid) {
+        for (const incoming of valid) {
+          const item = preserveFiredState(incoming, previous.get(incoming.id));
           store.run(
-            'INSERT OR REPLACE INTO reminders (id, title, dueAt, repeat, completedAt, firedAt, missed, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO reminders (id, title, dueAt, repeat, completedAt, firedAt, missed, lastOccurrenceAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
               item.id,
               item.title,
@@ -92,6 +119,7 @@ export function createRemindersTableStore(store: SqliteStore): {
               item.completedAt ?? null,
               item.firedAt ?? null,
               item.missed ? 1 : 0,
+              item.lastOccurrenceAt ?? null,
               item.createdAt ?? 0,
               item.updatedAt,
             ],

@@ -5,13 +5,14 @@
 //  - on start, computes missed reminders (due while the app was closed, via
 //    `evaluateRemindersTick` from the pure Stage A scheduler logic in
 //    `src/core/scheduler/scheduler.ts`)
-//  - arms a timer per poll interval; each tick re-evaluates and fires due items
-//    via Electron's native `Notification` (best-effort; documented)
+//  - arms a single timer to the next due occurrence (drift-corrected, capped at
+//    MAX_TICK_MS); each tick re-evaluates and fires due items via Electron's
+//    native `Notification` (best-effort; documented)
 //
 // Notifications suppressed by the OS (Windows Focus Assist) are surfaced
 // in-app later (6e documented honestly); the scheduler itself is unaffected.
 
-import { Notification } from 'electron';
+import { Notification, powerMonitor } from 'electron';
 import { evaluateRemindersTick, type SchedulerTickResult } from '@/core/scheduler/scheduler';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import type { ReminderItem } from '@/services/reminders/reminders.types';
@@ -21,8 +22,6 @@ import { createRemindersTableStore } from './remindersTableStore';
 export interface ReminderSchedulerOptions {
   /** Table store backing the reminders (defaults to a new one on `store`). */
   table?: ReturnType<typeof createRemindersTableStore>;
-  /** Tick interval in ms (default 30_000). */
-  pollMs?: number;
   /** Native notification sender; overridable in tests. */
   sendNotification?: (item: ReminderItem) => void;
   /** Native notification click (item fired). */
@@ -38,16 +37,31 @@ export interface ReminderScheduler {
   getMissed(): ReminderItem[];
   listDue(): ReminderItem[];
   tickNow(): void;
+  /** Re-arm the next-due timer (called after the table changes or the OS resumes). */
+  reschedule(): void;
 }
 
-const DEFAULT_POLL_MS = 30_000;
+export const MAX_TICK_MS = 60_000;
+export const MIN_TICK_MS = 100;
+
+/**
+ * Drift-corrected delay to the next wake-up: earliest effective due time, or a
+ * minimum tick when something is already due. Capped so a long sleep doesn't
+ * postpone anything by more than MAX_TICK_MS.
+ */
+export function computeNextTickMs(items: ReminderItem[], nowMs: number): number {
+  const pending = items.filter((i) => i.completedAt == null);
+  const earliest = pending.length > 0 ? Math.min(...pending.map((i) => i.dueAt)) : Infinity;
+  const delta = earliest - nowMs;
+  if (delta <= 0) return MIN_TICK_MS;
+  return Math.min(Math.max(delta, MIN_TICK_MS), MAX_TICK_MS);
+}
 
 export function startReminderScheduler(
   store: SqliteStore,
   options: ReminderSchedulerOptions = {},
 ): ReminderScheduler {
   const table = options.table ?? createRemindersTableStore(store);
-  const pollMs = options.pollMs ?? DEFAULT_POLL_MS;
   const missed: ReminderItem[] = [];
   let timer: NodeJS.Timeout | null = null;
   let stopped = false;
@@ -85,16 +99,25 @@ export function startReminderScheduler(
 
   function scheduleNext(): void {
     if (stopped) return;
+    if (timer) clearTimeout(timer);
+    const delay = computeNextTickMs(table.listPending(), Date.now());
     timer = setTimeout(() => {
       timer = null;
       tickNow();
-      scheduleNext();
-    }, pollMs);
+      scheduleNext(); // re-arm on any change
+    }, delay);
   }
 
-  // Startup: compute missed reminders first, then begin the poll loop.
+  function resume(): void {
+    tickNow();
+    scheduleNext();
+  }
+
+  // Startup: compute missed reminders first, then begin the single-timer loop.
   tickNow();
   options.onMissed?.(missed);
+  powerMonitor?.on?.('resume', resume);
+  powerMonitor?.on?.('unlock-screen', resume);
   scheduleNext();
 
   return {
@@ -106,5 +129,6 @@ export function startReminderScheduler(
     getMissed: () => [...missed],
     listDue: () => table.listPending().filter((item) => item.dueAt <= Date.now()),
     tickNow,
+    reschedule: scheduleNext,
   };
 }

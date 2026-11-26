@@ -35,6 +35,7 @@ export function createElectronStorage(store: SqliteStore): StorageService {
         firedAt INTEGER,
         missed INTEGER NOT NULL DEFAULT 0,
         createdAt INTEGER,
+        lastOccurrenceAt INTEGER,
         updatedAt INTEGER NOT NULL
       )`,
     },

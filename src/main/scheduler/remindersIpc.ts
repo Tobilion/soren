@@ -5,7 +5,7 @@ import { declareChannel } from '@/contract/ipc';
 import { ReminderItemSchema, type ReminderItem } from '@/services/reminders/reminders.types';
 import { registerIpcHandlers } from '../ipc/ipcMainBridge';
 import type { ReminderScheduler } from './reminderScheduler';
-import { createRemindersTableStore, type RemindersTableStore } from './remindersTableStore';
+import type { RemindersTableStore } from './remindersTableStore';
 
 /** Same input-type erasure pattern as `electronStorageIpc.handle`. */
 function handle<I, O>(fn: (input: I) => Promise<O> | O): Parameters<typeof registerIpcHandlers>[0][string] {
@@ -46,6 +46,9 @@ export function registerSchedulerIpcHandlers(scheduler: ReminderScheduler, table
       'scheduler:reminders': async () => table?.listAll() ?? [],
       'scheduler:save': handle((input: { items: ReminderItem[] }) => {
         table?.saveAll(input.items);
+        // The table changed: fire anything already due and re-arm the single timer.
+        scheduler.tickNow();
+        scheduler.reschedule();
         return { ok: true as const };
       }),
     },
