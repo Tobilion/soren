@@ -7,6 +7,7 @@ import {
   WindowSettingsSchema,
   WorkspaceSnapshotSchema,
 } from '@/contract';
+import type { StageAExport, StageAImportResult } from '@/contract/stageA';
 import { useSceneStore } from '@/core/scenes/sceneStore';
 import type { ShortcutId } from '@/core/shortcutDefaults';
 import { useWindowSettingsStore } from '@/shell/chrome/windowSettingsStore';
@@ -39,7 +40,9 @@ export function BackupPage(): React.ReactElement {
   const updateScene = useSceneStore((s) => s.updateScene);
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const stageAFileRef = React.useRef<HTMLInputElement | null>(null);
   const [lastSummary, setLastSummary] = React.useState<string | null>(null);
+  const [stageAStatus, setStageAStatus] = React.useState<string | null>(null);
 
   const handleExport = () => {
     const shortcutOverrides: Record<string, string> = {};
@@ -128,6 +131,39 @@ export function BackupPage(): React.ReactElement {
     }
   };
 
+  // Stage A (browser prototype) data lives in the SQLite KV store; export/import
+  // uses the typed IPC bridge (`storage:stageA:*`). Moved here from the Notes top bar.
+  const handleExportStageA = async (): Promise<void> => {
+    setStageAStatus('Exporting Stage A data…');
+    try {
+      const res = await window.soren.invoke<StageAExport>('storage:stageA:export', {});
+      const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `soren-stageA-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setStageAStatus(`Exported ${res.entries.length} entries.`);
+    } catch (error) {
+      setStageAStatus(`Export failed: ${(error as Error).message}`);
+    }
+  };
+
+  const handleImportStageA = async (file: File): Promise<void> => {
+    setStageAStatus('Reading Stage A export…');
+    try {
+      const data = JSON.parse(await file.text());
+      const res = await window.soren.invoke<StageAImportResult>('storage:stageA:import', { data });
+      const anomalies = res.anomalies?.length ? `, ${res.anomalies.length} anomalies` : '';
+      setStageAStatus(`Imported ${res.imported} entries${anomalies}.`);
+    } catch (error) {
+      setStageAStatus(`Import failed: ${(error as Error).message}`);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div>
@@ -180,6 +216,54 @@ export function BackupPage(): React.ReactElement {
         {lastSummary && (
           <p className="text-xs text-[var(--text-muted)]" data-testid="backup-status">
             {lastSummary}
+          </p>
+        )}
+      </div>
+
+      <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-2)]/60 p-4 space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--heading)]">Stage A prototype data</h3>
+          <p className="text-xs text-[var(--text-muted)] mt-1">
+            Export a JSON snapshot of the browser prototype keys, or import one
+            non-destructively (idempotent, with a dry-run report available in the main process).
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="backup-stage-a-export"
+            onClick={() => void handleExportStageA()}
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export Stage A
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="backup-stage-a-import"
+            onClick={() => stageAFileRef.current?.click()}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Import Stage A
+          </Button>
+          <input
+            ref={stageAFileRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                void handleImportStageA(file);
+                event.target.value = '';
+              }
+            }}
+          />
+        </div>
+        {stageAStatus && (
+          <p className="text-xs text-[var(--text-muted)]" data-testid="backup-stage-a-status">
+            {stageAStatus}
           </p>
         )}
       </div>

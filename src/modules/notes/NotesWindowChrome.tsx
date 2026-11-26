@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, FilePlus2, FolderKanban, List, RefreshCw, Upload } from 'lucide-react';
+import { FilePlus2, FolderKanban, List, RefreshCw } from 'lucide-react';
 import { Badge, Button, Dialog } from '@/ui/primitives';
 import type { NotesSaveState, NotesViewMode } from './notesStore';
 
@@ -10,8 +10,6 @@ interface NotesTopBarProps {
   onCreateNote: () => void;
   onSetViewMode: (mode: NotesViewMode) => void;
   onRetrySave: () => void;
-  onExportStageA: () => void;
-  onImportStageA: (file: File) => void;
 }
 
 export function NotesTopBar({
@@ -21,10 +19,7 @@ export function NotesTopBar({
   onCreateNote,
   onSetViewMode,
   onRetrySave,
-  onExportStageA,
-  onImportStageA,
 }: NotesTopBarProps): React.ReactElement {
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] shrink-0">
       <div className="flex items-center gap-2">
@@ -32,41 +27,6 @@ export function NotesTopBar({
           <FilePlus2 className="w-3.5 h-3.5" />
           New note
         </Button>
-
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={onExportStageA}
-          data-testid="notes-export-stage-a"
-          title="Export a JSON snapshot of all soren:* storage keys (Stage A data)"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Export Stage A
-        </Button>
-
-        <Button
-          size="sm"
-          variant="secondary"
-          data-testid="notes-import-stage-a"
-          title="Import a Stage A export (non-destructive, idempotent)"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <Upload className="w-3.5 h-3.5" />
-          Import Stage A
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,application/json"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) {
-              onImportStageA(file);
-              event.target.value = '';
-            }
-          }}
-        />
 
         <div className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-2)] p-0.5">
           <button

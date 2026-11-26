@@ -121,7 +121,7 @@
 - **Export:** `storage:stageA:export` → `StageAExport` (`{version:1, exportedAt, entries:[{key,value}]}`), all `soren:*` keys via `StorageService.keys('soren:')`.
 - **Dry-run:** `storage:stageA:dryrun` → `StageADryRun` (`entries`, `count`, `duplicateKeys`, `anomalies`); duplicates keep the first entry; non-JSON-serializable values become anomalies.
 - **Import:** `storage:stageA:import` → `{dryRun, imported, missing, anomalies}` — `set()` per entry (idempotent), then post-import verification reads each key back (`missing` = unreadable after write).
-- **UI:** Notes window TopBar — "Export Stage A" (downloads JSON via `Blob` + anchor) and "Import Stage A" (file picker → invoke → status line), `data-testid`s `notes-export-stage-a` / `notes-import-stage-a`.
+- **UI:** Settings → Backup → "Stage A prototype data" — "Export Stage A" (downloads JSON via `Blob` + anchor) and "Import Stage A" (file picker → invoke → status line), `data-testid`s `backup-stage-a-export` / `backup-stage-a-import`.
 - **Tests:** `src/main/storage/__tests__/stageAImport.test.ts`, `src/contract/__tests__/ipc.test.ts` (response schemas, see 6c).
 
 ## Phase 6e — Tray + main-process scheduler + native notifications
