@@ -16,7 +16,7 @@ Permissions are advisory today (one renderer; see `docs/SECURITY.md`).
 | `storage:stageA:export` | renderer → main | `{}` | `StageAExportSchema` | `storage` | same |
 | `storage:stageA:dryrun` | renderer → main | `{data: StageAExportSchema}` | `StageADryRunSchema` | `storage` | same |
 | `storage:stageA:import` | renderer → main | `{data: StageAExportSchema}` | `StageAImportResultSchema` | `storage` | same |
-| `scheduler:missed` | renderer → main | `{}` | `ReminderItem[]` | `storage` | `src/main/scheduler/remindersIpc.ts` |
+| `scheduler:missed` | renderer → main | `{}` | `ReminderItem[]` | `storage` | `src/contract/scheduler.ts` |
 | `scheduler:reminders` | renderer → main | `{}` | `ReminderItem[]` | `storage` | same |
 | `scheduler:save` | renderer → main | `{items: ReminderItem[]}` | `{ok: true}` | `storage` | same |
 | `dnd:get` | renderer → main | `{}` | `{enabled: boolean}` | `notifications` | `src/contract/dnd.ts` |

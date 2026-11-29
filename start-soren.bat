@@ -27,6 +27,19 @@ if not exist node_modules (
   if errorlevel 1 goto fail
 )
 
+rem Electron needs BOTH the built renderer and the bundled main/preload scripts.
+rem `npm run build` empties dist, so build the renderer first.
+if not exist dist\index.html (
+  echo %date% %time% building renderer >> logs\launcher.log
+  call npm run build
+  if errorlevel 1 goto fail
+)
+if not exist dist\main\main.cjs (
+  echo %date% %time% building main/preload >> logs\launcher.log
+  call npm run electron:build
+  if errorlevel 1 goto fail
+)
+
 echo %date% %time% launching dev app >> logs\launcher.log
 call npm run electron
 if errorlevel 1 goto fail

@@ -147,6 +147,32 @@
   set `SOREN_PROBE_OUT` to a temp JSON path, then run
   `node_modules\electron\dist\electron.exe dist\probe\main.cjs`.
 
+## Packaged blank-page defect (Phase 6 post-audit fix)
+
+- Symptom: `Soren Setup 1.0.0.exe` opened a window with a white page. CDP on the
+  installed build reported `file:///C:/assets/index-….js` and `.css` with
+  `net::ERR_FILE_NOT_FOUND`, and `#root.children === 0`. Cause: Vite emitted
+  root-absolute `/assets/…` URLs while Electron loads `index.html` from `file://`
+  inside `app.asar`. Fix: `base: './'` in `vite.config.ts`; built HTML now uses
+  `./assets/…`.
+- Additional renderer exceptions found after the page started rendering:
+  preload's `window.soren.on` listener passed Electron's event object to Zod
+  instead of the payload (`services:watch` validation errors), and
+  `scheduler:reminders` was declared only in main. Fixed by using
+  `(_event, payload)` in `preload.ts` and moving scheduler declarations to
+  `src/contract/scheduler.ts` (imported by both main and preload). CSP now allows
+  the Vite-inlined `data:` fonts.
+- Why the earlier audit missed it: the installer check only verified file presence,
+  launch and uninstall; the renderer probe checked CSP/require/process/WebGL2 but
+  never asserted `#root.children`, and it listened to `console-message` (uncaught
+  exceptions arrive via CDP `Runtime.exceptionThrown`). `npm run verify:packaged`
+  now fails on empty root, failed resources, exceptions and console errors; a
+  deliberately broken asar (script tag removed) produced
+  `PACKAGED RENDER FAILED: React root has 0 children` with exit 1.
+- Launcher fixes: `start-soren.bat` builds missing renderer/main/preload bundles;
+  `start-soren-web.bat` uses IPv4 `127.0.0.1` with a 60 s cap instead of an
+  unbounded `localhost` wait.
+
 ## Phase 6 audit — debt and deferred items
 
 - Verdict: **PASS WITH NOTED RISKS**. Audit fix applied: `docs/IPC.md` now lists all

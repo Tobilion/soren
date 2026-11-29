@@ -11,12 +11,15 @@ import { validateChannelOutput, type WindowSorenApi } from '@/contract/ipc';
 import '@/contract/reminderAction';
 import '@/contract/dnd';
 import '@/contract/serviceStatus';
+import '@/contract/scheduler';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,
   invoke: async (channel, input) => validateChannelOutput(channel, await ipcRenderer.invoke(channel, input)),
   on: (channel, cb) => {
-    const listener = (payload: unknown) => cb(validateChannelOutput(channel, payload));
+    // ipcRenderer listeners receive (event, ...args): the first argument is the
+    // Electron event object, not the payload sent by main.
+    const listener = (_event: unknown, payload: unknown) => cb(validateChannelOutput(channel, payload));
     ipcRenderer.on(channel, listener);
     return () => ipcRenderer.removeListener(channel, listener);
   },

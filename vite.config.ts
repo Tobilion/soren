@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Packaged Electron loads index.html from file:// (inside app.asar), so all
+    // generated asset URLs must be relative, not rooted at the filesystem.
+    base: './',
     plugins: [
       react(),
       tailwindcss(),

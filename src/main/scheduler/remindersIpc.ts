@@ -1,8 +1,12 @@
-// Scheduler IPC channels (Phase 6e).
+// Scheduler IPC handlers (Phase 6e). Channel declarations live in the shared
+// `src/contract/scheduler.ts` module.
 
-import { z } from 'zod';
-import { declareChannel } from '@/contract/ipc';
-import { ReminderItemSchema, type ReminderItem } from '@/services/reminders/reminders.types';
+import type { ReminderItem } from '@/services/reminders/reminders.types';
+import {
+  SCHEDULER_MISSED_CHANNEL,
+  SCHEDULER_REMINDERS_CHANNEL,
+  SCHEDULER_SAVE_CHANNEL,
+} from '@/contract/scheduler';
 import { registerIpcHandlers } from '../ipc/ipcMainBridge';
 import type { ReminderScheduler } from './reminderScheduler';
 import type { RemindersTableStore } from './remindersTableStore';
@@ -13,38 +17,11 @@ function handle<I, O>(fn: (input: I) => Promise<O> | O): Parameters<typeof regis
 }
 
 export function registerSchedulerIpcHandlers(scheduler: ReminderScheduler, table?: RemindersTableStore): void {
-  declareChannel(
-    'scheduler:missed',
-    z.object({}),
-    {
-      permissions: ['storage'],
-      purpose: 'Get missed reminders (fired while the app was closed).',
-      response: z.array(ReminderItemSchema),
-    },
-  );
-  declareChannel(
-    'scheduler:reminders',
-    z.object({}),
-    {
-      permissions: ['storage'],
-      purpose: 'Get all reminders from the main-process reminders table (single source of truth).',
-      response: z.array(ReminderItemSchema),
-    },
-  );
-  declareChannel(
-    'scheduler:save',
-    z.object({ items: z.array(ReminderItemSchema) }),
-    {
-      permissions: ['storage'],
-      purpose: 'Save the reminders list (renderer -> main-process table).',
-      response: z.object({ ok: z.literal(true) }),
-    },
-  );
   registerIpcHandlers(
     {
-      'scheduler:missed': async () => scheduler.getMissed(),
-      'scheduler:reminders': async () => table?.listAll() ?? [],
-      'scheduler:save': handle((input: { items: ReminderItem[] }) => {
+      [SCHEDULER_MISSED_CHANNEL]: async () => scheduler.getMissed(),
+      [SCHEDULER_REMINDERS_CHANNEL]: async () => table?.listAll() ?? [],
+      [SCHEDULER_SAVE_CHANNEL]: handle((input: { items: ReminderItem[] }) => {
         table?.saveAll(input.items);
         // The table changed: fire anything already due and re-arm the single timer.
         scheduler.tickNow();

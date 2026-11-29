@@ -41,5 +41,14 @@ All launchers quote paths with spaces, write one line to `logs\launcher.log`, an
 | `build-soren.bat` | `npm ci` → `npm run lint` → `npm test` → `npm run build` → `npm run dist`. |
 | `scripts\make-shortcut.ps1` | Creates a Desktop shortcut to the packaged app (run with `powershell -ExecutionPolicy Bypass -File scripts\make-shortcut.ps1`). |
 
+`start-soren.bat` builds the renderer (`npm run build`) and the main/preload
+bundles (`npm run electron:build`) when they are missing — Electron cannot start
+without `dist/main/main.cjs`. `start-soren-web.bat` waits at most 60 seconds on
+`127.0.0.1:3000` (using `localhost` can hang on IPv6) and then opens the browser.
+
+After `npm run dist`, `npm run verify:packaged` launches the packaged executable
+with DevTools and fails if the React root is empty, resources fail to load, or the
+renderer throws. Override the exe with `SOREN_PACKAGED_EXE=...`.
+
 The NSIS installer is per-user (`perMachine: false`) and unsigned — Windows
 SmartScreen will warn on first run. See `docs/SECURITY.md`.
