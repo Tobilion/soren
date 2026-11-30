@@ -20,6 +20,7 @@ export interface NetpulseChild {
 
 let child: NetpulseChild | null = null;
 let outageState = createOutageTrackerState();
+let latestSample: import('@/contract/services').NetworkPulseSample | null = null;
 
 export function setNetpulseChild(next: NetpulseChild | null): void {
   child = next;
@@ -58,6 +59,14 @@ export function handleResume(nowMs: number): boolean {
 
 export function getOutageState(): OutageTrackerState {
   return outageState;
+}
+
+export function setLatestSample(sample: import('@/contract/services').NetworkPulseSample): void {
+  latestSample = sample;
+}
+
+export function getLatestSample(): import('@/contract/services').NetworkPulseSample | null {
+  return latestSample;
 }
 
 export function netpulseTickMessage(message: unknown): ProbeTickInput | null {

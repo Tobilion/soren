@@ -14,6 +14,7 @@ import type { FlashcardsService } from './flashcards/flashcards.types';
 import { MockFocusService } from './focus/focus.mock';
 import type { FocusService } from './focus/focus.types';
 import { MockNetworkService } from './network/network.mock';
+import { RealNetworkService } from './network/network.real';
 import type { NetworkService } from './network/network.types';
 import { MockNotesService } from './notes/notes.mock';
 import type { NotesService } from './notes/notes.types';
@@ -41,7 +42,12 @@ export interface SorenServices {
 const getActiveStorage = () => activeServices.storage;
 
 function buildDefaultServices(): SorenServices {
-  const network = new MockNetworkService(getActiveStorage);
+  // Electron renderer: real engine behind the unchanged NetworkService interface.
+  // Browser preview / Node tests: existing mock (no main process to talk to).
+  const hasMainBridge = typeof window !== 'undefined' && 'soren' in window;
+  const network = hasMainBridge
+    ? new RealNetworkService(window.soren)
+    : new MockNetworkService(getActiveStorage);
   return {
     storage: new MockStorageService(),
     network,

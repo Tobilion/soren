@@ -23,10 +23,14 @@ import {
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { createLifecycleCoordinator } from './lifecycle/shutdown';
 import { createServiceSupervisor, type ServiceChild } from './services/supervisor';
+import { createNetpulseStorage } from '@/engines/netpulse/storage';
+import { createNetworkEngineHandlers } from './network/networkIpc';
 import {
   applyProbeTick,
+  getLatestSample,
   handleResume,
   netpulseTickMessage,
+  setLatestSample,
   setNetpulseChild,
   shouldPoll,
   startPolling,
@@ -67,6 +71,8 @@ let reminderDelivery: ReminderActionDelivery | null = null;
 let dndController: DndController | null = null;
 let trayManager: TrayManagerHandle | null = null;
 let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | null = null;
+let netpulseStorage: ReturnType<typeof createNetpulseStorage> | null = null;
+let networkEngine: ReturnType<typeof createNetworkEngineHandlers> | null = null;
 let isQuitting = false;
 let firstRunExplained = false;
 
@@ -143,6 +149,15 @@ app.whenReady().then(async () => {
   dndController = await createDndController(createElectronStorage(store));
   registerDndIpcHandlers(dndController);
 
+  // 7c: main persists outages/tests from the engine's tick stream; the engine
+  // utility process persists individual samples to the same SQLite file.
+  netpulseStorage = createNetpulseStorage(store);
+  networkEngine = createNetworkEngineHandlers({
+    store,
+    send: sendToRenderer,
+    getLatestSample,
+  });
+
   // 6g: engines run in utility processes under the supervisor. They are STARTED
   // after the renderer's first paint (see did-finish-load below), never before.
   serviceSupervisor = createServiceSupervisor({
@@ -156,7 +171,11 @@ app.whenReady().then(async () => {
           : path.join(__dirname, 'service-worker.mjs');
       const child = utilityProcess.fork(script, [], {
         serviceName: `soren-${id}`,
-        env: { ...process.env, SOREN_SERVICE_ID: id },
+        env: {
+          ...process.env,
+          SOREN_SERVICE_ID: id,
+          SOREN_DB_FILE: resolveAppDataPath('storage/soren.db').resolved,
+        },
       });
       if (id === 'netpulse') {
         setNetpulseChild(child as unknown as { postMessage(message: unknown): void });
@@ -167,8 +186,39 @@ app.whenReady().then(async () => {
           logMainEvent(
             `NetPulse tick ${tick.timestampMs}: ${tick.targets.map((target) => `${target.target}=${target.ok ? 'ok' : 'fail'}`).join(', ')}`,
           );
-          if (result.openedOutage) logMainEvent(`NetPulse outage opened at ${result.openedOutage.startMs}`);
-          if (result.closedOutage) logMainEvent(`NetPulse outage closed at ${result.closedOutage.endMs}`);
+          const first = tick.targets[0] as { pingMs?: number | null } | undefined;
+          if (first) {
+            const sample = {
+              latencyMs: first.pingMs ?? 0,
+              downMbps: 0,
+              status: tick.targets.every((target) => target.ok) ? ('active' as const) : ('offline' as const),
+              timestamp: tick.timestampMs,
+            };
+            setLatestSample(sample);
+            networkEngine?.publishPulse(sample);
+          }
+          if (result.openedOutage) {
+            const outage = result.openedOutage;
+            netpulseStorage?.upsertOutage({
+              startMs: outage.startMs,
+              endMs: outage.endMs,
+              durationMs: outage.durationMs,
+              cause: outage.cause,
+              targetsFailed: outage.targetsFailed,
+            });
+            logMainEvent(`NetPulse outage opened at ${outage.startMs}`);
+          }
+          if (result.closedOutage) {
+            const outage = result.closedOutage;
+            netpulseStorage?.upsertOutage({
+              startMs: outage.startMs,
+              endMs: outage.endMs,
+              durationMs: outage.durationMs,
+              cause: outage.cause,
+              targetsFailed: outage.targetsFailed,
+            });
+            logMainEvent(`NetPulse outage closed at ${outage.endMs}`);
+          }
         });
         child.on('exit', () => setNetpulseChild(null));
       }

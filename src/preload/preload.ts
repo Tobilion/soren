@@ -12,6 +12,7 @@ import '@/contract/reminderAction';
 import '@/contract/dnd';
 import '@/contract/serviceStatus';
 import '@/contract/scheduler';
+import '@/contract/networkEngine';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,

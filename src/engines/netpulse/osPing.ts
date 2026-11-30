@@ -5,6 +5,8 @@
 export interface PingSample {
   target: string;
   repliesMs: number[];
+  minMs: number | null;
+  maxMs: number | null;
   averageMs: number | null;
   lossPct: number;
   sent: number;
@@ -21,7 +23,9 @@ const STATS_WORDS = [
 ];
 const AVERAGE_RE =
   /(?:average|moyenne|mittelwert|media|média|gemiddeld|المتوسط)\s*=\s*(\d+(?:[.,]\d+)?)\s*ms/i;
-const LINUX_AVG_RE = /rtt[^=]*=\s*[\d.]+\/([\d.]+)\//i;
+const LINUX_AVG_RE = /rtt[^=]*=\s*[\d.]+\/([\d.]+)\/([\d.]+)\//i;
+const MIN_RE = /(?:Minimum|Mínimo|Minimo|Minimum)\s*=\s*(\d+(?:[.,]\d+)?)\s*ms/i;
+const MAX_RE = /(?:Maximum|Máximo|Massimo|Maximum)\s*=\s*(\d+(?:[.,]\d+)?)\s*ms/i;
 const LOSS_RE = /(\d+(?:[.,]\d+)?)\s*%\s*(?:loss|perte|verlust|perdidos|perda|persi|verlies|فقدان)/i;
 const SENT_RE = /(?:Sent|envoyés|Gesendet|enviados|enviadas|verzonden|أُرسلت)\s*=\s*(\d+)/i;
 const RECEIVED_RE = /(?:Received|reçus|Empfangen|recibidos|recebidos|ontvangen|تم استلامها)\s*=\s*(\d+)/i;
@@ -47,12 +51,29 @@ export function parsePingOutput(output: string | null | undefined): PingSample |
     for (const match of line.matchAll(MS_RE)) repliesMs.push(numeric(match[1]!));
   }
 
-  const averageMatch = text.match(AVERAGE_RE) ?? text.match(LINUX_AVG_RE);
+  const linuxRtt = text.match(LINUX_AVG_RE);
+  const averageMatch = text.match(AVERAGE_RE);
   const averageMs = averageMatch
     ? numeric(averageMatch[1]!)
-    : repliesMs.length
-      ? Math.round((repliesMs.reduce((a, b) => a + b, 0) / repliesMs.length) * 1_000) / 1_000
-      : null;
+    : linuxRtt
+      ? numeric(linuxRtt[1]!)
+      : repliesMs.length
+        ? Math.round((repliesMs.reduce((a, b) => a + b, 0) / repliesMs.length) * 1_000) / 1_000
+        : null;
+  const minMs = MIN_RE.exec(text)
+    ? numeric(MIN_RE.exec(text)![1]!)
+    : linuxRtt
+      ? numeric(linuxRtt[0].split('=')[1]!.split('/')[0]!)
+      : repliesMs.length
+        ? Math.min(...repliesMs)
+        : null;
+  const maxMs = MAX_RE.exec(text)
+    ? numeric(MAX_RE.exec(text)![1]!)
+    : linuxRtt
+      ? numeric(linuxRtt[2]!)
+      : repliesMs.length
+        ? Math.max(...repliesMs)
+        : null;
 
   const sent = Number(SENT_RE.exec(text)?.[1] ?? repliesMs.length);
   const received = Number(RECEIVED_RE.exec(text)?.[1] ?? repliesMs.length);
@@ -64,5 +85,5 @@ export function parsePingOutput(output: string | null | undefined): PingSample |
       : 100;
 
   if (repliesMs.length === 0 && !lossMatch && !SENT_RE.test(text)) return null;
-  return { target, repliesMs, averageMs, lossPct, sent, received };
+  return { target, repliesMs, minMs, maxMs, averageMs, lossPct, sent, received };
 }
