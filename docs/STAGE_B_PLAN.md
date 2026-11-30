@@ -16,6 +16,7 @@ tags before risky refactors).
 - **6g Service supervisor and non-blocking boot** — DONE (part 1): `ServiceStatus` contract + `services:status|watch|retry` IPC; main `ServiceSupervisor` starts four utility processes after first paint with a 15 s timeout, capped exponential backoff, Retry and `stopAll()` on quit. TopBar service chip + Console "Starting Project Console…" / Retry UI; input stays editable while booting. `MEASURED` first paint **1,183 ms** with a 10 s simulated engine (`docs/PERF.md`); 6 supervisor tests RAN. Chat panel does not exist yet (Phase 8); real engines land in Phases 7-9.
 
 ## 7 — Real Network (NetPulse engine; parity-first rules apply)
+- **7a Pure ping/outage logic** — DONE: `src/engines/netpulse/ping.ts` ports `ookla_parse.py` (JSONL ping/download/upload/result parsing, bandwidth→Mbps, IP masking, labels, loaded latency), `src/engines/netpulse/outage.ts` ports `db.py` classification and reuses the existing pure multi-target outage state machine; 11 characterization tests RAN. Still simulated: the utility-process engine in `scripts/service-worker.mjs` (replaced in 7b).
 - Port NetPulse measurement/outage/storage logic to `src/engines/netpulse/` + `NetworkEngineAdapter`.
 
 ## 8 — Real Console (Local Project Console engine; parity-first rules apply)
