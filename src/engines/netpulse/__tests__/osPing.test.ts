@@ -1,0 +1,139 @@
+// Phase 7b — OS ping output characterization tests (localized Windows included).
+
+import { describe, expect, it } from 'vitest';
+import { parsePingOutput } from '../osPing';
+
+const samples: Array<{ name: string; output: string; average: number | null; loss: number; replies: number }> = [
+  {
+    name: 'Windows English',
+    output: `Pinging 1.1.1.1 with 32 bytes of data:
+Reply from 1.1.1.1: bytes=32 time=18ms TTL=56
+Reply from 1.1.1.1: bytes=32 time=21ms TTL=56
+
+Ping statistics for 1.1.1.1:
+    Packets: Sent = 2, Received = 2, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 18ms, Maximum = 21ms, Average = 19ms`,
+    average: 19, loss: 0, replies: 2,
+  },
+  {
+    name: 'Windows English 100% loss',
+    output: `Pinging 1.1.1.1 with 32 bytes of data:
+Request timed out.
+Request timed out.
+
+Ping statistics for 1.1.1.1:
+    Packets: Sent = 2, Received = 0, Lost = 2 (100% loss),`,
+    average: null, loss: 100, replies: 0,
+  },
+  {
+    name: 'Windows French',
+    output: `Envoi d'une requête 'ping' sur 1.1.1.1 avec 32 octets de données :
+Réponse de 1.1.1.1 : octets=32 temps=23 ms TTL=56
+Réponse de 1.1.1.1 : octets=32 temps=25 ms TTL=56
+
+Statistiques Ping pour 1.1.1.1:
+    Paquets : envoyés = 2, reçus = 2, perdus = 0 (0% de perte),
+Durée approximative des boucles en millisecondes :
+    Minimum = 23ms, Maximum = 25ms, Moyenne = 24ms`,
+    average: 24, loss: 0, replies: 2,
+  },
+  {
+    name: 'Windows German',
+    output: `Ping wird ausgeführt für 1.1.1.1 mit 32 Bytes Daten:
+Antwort von 1.1.1.1: Bytes=32 Zeit=16ms TTL=56
+Antwort von 1.1.1.1: Bytes=32 Zeit=20ms TTL=56
+
+Ping-Statistik für 1.1.1.1:
+    Pakete: Gesendet = 2, Empfangen = 2, Verloren = 0 (0% Verlust),
+Ca. Zeitangaben in Millisekunden:
+    Minimum = 16ms, Maximum = 20ms, Mittelwert = 18ms`,
+    average: 18, loss: 0, replies: 2,
+  },
+  {
+    name: 'Windows Spanish',
+    output: `Haciendo ping a 1.1.1.1 con 32 bytes de datos:
+Respuesta desde 1.1.1.1: bytes=32 tiempo=19ms TTL=56
+Respuesta desde 1.1.1.1: bytes=32 tiempo=17ms TTL=56
+
+Estadísticas de ping para 1.1.1.1:
+    Paquetes: enviados = 2, recibidos = 2, perdidos = 0 (0 % perdidos),
+Tiempos de ida y vuelta aproximados en milisegundos:
+    Mínimo = 17ms, Máximo = 19ms, Media = 18ms`,
+    average: 18, loss: 0, replies: 2,
+  },
+  {
+    name: 'Windows Portuguese',
+    output: `Pinging 1.1.1.1 com 32 bytes de dados:
+Resposta de 1.1.1.1: bytes=32 tempo=22ms TTL=56
+Resposta de 1.1.1.1: bytes=32 tempo=24ms TTL=56
+
+Estatísticas do Ping para 1.1.1.1:
+    Pacotes: enviados = 2, recebidos = 2, perdidos = 0 (0% perda),
+Aproximativo: Mínimo = 22ms, Máximo = 24ms, Média = 23ms`,
+    average: 23, loss: 0, replies: 2,
+  },
+  {
+    name: 'Windows Italian',
+    output: `Ping di 1.1.1.1 con 32 byte di dati:
+Risposta da 1.1.1.1: byte=32 tempo=21ms TTL=56
+Risposta da 1.1.1.1: byte=32 tempo=27ms TTL=56
+
+Statistiche Ping per 1.1.1.1:
+    Pacchetti: Trasmessi = 2, Ricevuti = 2, Persi = 0 (0% persi),
+Tempi approssimativi di andata e ritorno in millisecondi:
+    Minimo = 21ms, Massimo = 27ms, Media = 24ms`,
+    average: 24, loss: 0, replies: 2,
+  },
+  {
+    name: 'Windows Dutch',
+    output: `Pingen naar 1.1.1.1 met 32 bytes gegevens:
+Antwoord van 1.1.1.1: bytes=32 tijd=15ms TTL=56
+Antwoord van 1.1.1.1: bytes=32 tijd=19ms TTL=56
+
+Ping-statistieken voor 1.1.1.1:
+    Pakketten: verzonden = 2, ontvangen = 2, verloren = 0 (0% verlies),
+Bij benadering: Minimum = 15ms, Maximum = 19ms, Gemiddeld = 17ms`,
+    average: 17, loss: 0, replies: 2,
+  },
+  {
+    name: 'Windows Arabic (RTL)',
+    output: `رد ping إلى 1.1.1.1 مع 32 بايت من البيانات:
+رد من 1.1.1.1: بايت=32 تايم=26ms TTL=56
+رد من 1.1.1.1: بايت=32 تايم=28ms TTL=56
+
+إحصائيات ping لـ 1.1.1.1:
+    الحزم: أُرسلت = 2، تم استلامها = 2، مفقودة = 0 (0% فقدان),
+متوسط زمن الرحلة: Minimum = 26ms, Maximum = 28ms, المتوسط = 27ms`,
+    average: 27, loss: 0, replies: 2,
+  },
+  {
+    name: 'Linux iputils',
+    output: `PING 1.1.1.1 (1.1.1.1) 56(84) bytes of data.
+64 bytes from 1.1.1.1: icmp_seq=1 ttl=56 time=14.2 ms
+64 bytes from 1.1.1.1: icmp_seq=2 ttl=56 time=15.8 ms
+
+--- 1.1.1.1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
+rtt min/avg/max/mdev = 14.200/15.000/15.800/0.800 ms`,
+    average: 15, loss: 0, replies: 2,
+  },
+];
+
+describe('OS ping parser (Phase 7b)', () => {
+  it('parses 10 localized and cross-platform samples', () => {
+    for (const sample of samples) {
+      const parsed = parsePingOutput(sample.output);
+      expect(parsed, sample.name).not.toBeNull();
+      expect(parsed?.target, sample.name).toBe('1.1.1.1');
+      expect(parsed?.repliesMs, sample.name).toHaveLength(sample.replies);
+      expect(parsed?.lossPct, sample.name).toBe(sample.loss);
+      if (sample.average !== null) expect(parsed?.averageMs, sample.name).toBeCloseTo(sample.average, 1);
+    }
+  });
+
+  it('returns null for empty or unrelated output', () => {
+    expect(parsePingOutput('')).toBeNull();
+    expect(parsePingOutput('Something else happened')).toBeNull();
+  });
+});

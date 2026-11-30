@@ -24,3 +24,15 @@ fs.copyFileSync(
   path.join(import.meta.dirname, '..', 'dist', 'main', 'service-worker.mjs'),
 );
 console.log('service worker copied: dist/main/service-worker.mjs');
+
+// Real NetPulse engine utility process (Phase 7b).
+await build({
+  entryPoints: ['src/engines/netpulse/worker.ts'],
+  outfile: 'dist/main/netpulse-worker.cjs',
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  sourcemap: true,
+});
+console.log('netpulse worker built: dist/main/netpulse-worker.cjs');

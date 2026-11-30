@@ -10,7 +10,7 @@
 // Phase 6c additions: real SQLite-backed StorageService (`storage/soren.db`,
 // node:sqlite — verified in Electron 45.4.1), exposed over the typed IPC bridge.
 
-import { app, BrowserWindow, dialog, Menu, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, Menu, powerMonitor, utilityProcess } from 'electron';
 import path from 'node:path';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
@@ -23,6 +23,15 @@ import {
 import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { createLifecycleCoordinator } from './lifecycle/shutdown';
 import { createServiceSupervisor, type ServiceChild } from './services/supervisor';
+import {
+  applyProbeTick,
+  handleResume,
+  netpulseTickMessage,
+  setNetpulseChild,
+  shouldPoll,
+  startPolling,
+  stopPolling,
+} from './netpulse/runtime';
 import { registerServiceIpcHandlers } from './services/supervisorIpc';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
 import { createDndController, registerDndIpcHandlers, type DndController } from './notifications/dnd';
@@ -67,6 +76,8 @@ const lifecycle = createLifecycleCoordinator();
 // Windows session end). Tracked child processes are stopped first.
 lifecycle.registerStoppable({
   stop: () => {
+    stopPolling();
+    setNetpulseChild(null);
     reminderDelivery?.setReady(false);
     reminderDelivery = null;
     trayManager?.destroy();
@@ -137,10 +148,30 @@ app.whenReady().then(async () => {
   serviceSupervisor = createServiceSupervisor({
     ids: SUPERVISED_SERVICE_IDS,
     spawn: (id) => {
-      const child = utilityProcess.fork(path.join(__dirname, 'service-worker.mjs'), [], {
+      // 7b: NetPulse runs the real utility-process engine; the other three
+      // placeholders are still the generic boot-simulation worker.
+      const script =
+        id === 'netpulse'
+          ? path.join(__dirname, 'netpulse-worker.cjs')
+          : path.join(__dirname, 'service-worker.mjs');
+      const child = utilityProcess.fork(script, [], {
         serviceName: `soren-${id}`,
         env: { ...process.env, SOREN_SERVICE_ID: id },
       });
+      if (id === 'netpulse') {
+        setNetpulseChild(child as unknown as { postMessage(message: unknown): void });
+        child.on('message', (message: unknown) => {
+          const tick = netpulseTickMessage(message);
+          if (!tick) return;
+          const result = applyProbeTick(tick);
+          logMainEvent(
+            `NetPulse tick ${tick.timestampMs}: ${tick.targets.map((target) => `${target.target}=${target.ok ? 'ok' : 'fail'}`).join(', ')}`,
+          );
+          if (result.openedOutage) logMainEvent(`NetPulse outage opened at ${result.openedOutage.startMs}`);
+          if (result.closedOutage) logMainEvent(`NetPulse outage closed at ${result.closedOutage.endMs}`);
+        });
+        child.on('exit', () => setNetpulseChild(null));
+      }
       return child as unknown as ServiceChild;
     },
     onStatus: (statuses) => sendToRenderer(SERVICES_WATCH_CHANNEL, statuses),
@@ -188,12 +219,37 @@ app.whenReady().then(async () => {
       `Renderer first paint ${Date.now() - bootStartedAt}ms after appReady; starting engines in background.`,
     );
     // Defer to the next tick so paint/input are never blocked by engine startup.
-    setImmediate(() => serviceSupervisor?.startAll());
+    setImmediate(() => {
+      serviceSupervisor?.startAll();
+      startPolling();
+    });
   });
   win.webContents.on('did-start-loading', () => setRendererReady(false));
   win.webContents.on('render-process-gone', () => setRendererReady(false));
   win.on('closed', () => setRendererReady(false));
   if (!win.webContents.isLoading()) setRendererReady(true);
+
+  // 7b: probes stop while the window is minimized/hidden or the OS is suspended,
+  // and resume with a >60s gap guard after sleep.
+  let suspended = false;
+  const updatePolling = (): void => {
+    const visible = !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+    if (shouldPoll(visible, suspended)) startPolling();
+    else stopPolling();
+  };
+  win.on('minimize', () => updatePolling());
+  win.on('restore', () => updatePolling());
+  win.on('show', () => updatePolling());
+  win.on('hide', () => updatePolling());
+  powerMonitor.on('suspend', () => {
+    suspended = true;
+    updatePolling();
+  });
+  powerMonitor.on('resume', () => {
+    suspended = false;
+    handleResume(Date.now());
+    updatePolling();
+  });
 
   // DevTools only in dev builds (SOREN_DEV_URL set by scripts/electron-dev.mjs).
   const isDevBuild = Boolean(process.env.SOREN_DEV_URL);

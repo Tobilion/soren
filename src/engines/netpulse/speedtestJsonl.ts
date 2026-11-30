@@ -1,4 +1,4 @@
-// Phase 7a — pure Ookla ping/throughput parsing, ported from
+// Phase 7a — pure Speedtest JSONL ping/throughput parsing, ported from
 // `netpulse/ookla_parse.py` (parity matrix: docs/audit/netpulse-PARITY.md).
 // No I/O, no process spawning: this module is intentionally pure.
 

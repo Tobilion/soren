@@ -8,7 +8,7 @@ import {
   ooklaProgressEvent,
   parseOoklaLine,
   resultToFinal,
-} from '../ping';
+} from '../speedtestJsonl';
 
 const samples = [
   '',
