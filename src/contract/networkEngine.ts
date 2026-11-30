@@ -11,6 +11,8 @@ export const NETWORK_LOG = 'network:log';
 export const NETWORK_SETTINGS_GET = 'network:settings:get';
 export const NETWORK_SETTINGS_SET = 'network:settings:set';
 export const NETWORK_SPEEDTEST = 'network:speedtest';
+export const NETWORK_CONSENT_GET = 'network:consent:get';
+export const NETWORK_CONSENT_SET = 'network:consent:set';
 export const NETWORK_PULSE = 'network:pulse';
 export const NETWORK_STATE = 'network:state';
 export const NETWORK_PROGRESS = 'network:progress';
@@ -44,7 +46,15 @@ declareChannel(NETWORK_SETTINGS_SET, z.object({ patch: z.record(z.string(), z.un
 });
 declareChannel(NETWORK_SPEEDTEST, z.object({}), {
   response: z.unknown(),
-  purpose: 'Run a real speed test (7e) and persist the result.',
+  purpose: 'Run a real speed test (explicit user click only) and persist the result.',
+});
+declareChannel(NETWORK_CONSENT_GET, z.object({}), {
+  response: z.unknown(),
+  purpose: 'Read first-run Ookla CLI consent.',
+});
+declareChannel(NETWORK_CONSENT_SET, z.object({ granted: z.boolean() }), {
+  response: z.unknown(),
+  purpose: 'Store first-run Ookla CLI consent.',
 });
 declareChannel(NETWORK_PULSE, z.unknown(), { purpose: 'Main -> renderer pulse stream.' });
 declareChannel(NETWORK_STATE, z.unknown(), { purpose: 'Main -> renderer state-change stream.' });

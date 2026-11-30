@@ -84,6 +84,9 @@ export interface NetworkSettings {
 }
 
 export interface NetworkService extends NetworkPulseService {
+  /** 7e: first-run Ookla consent, optional for mocks. */
+  getConsent?(): Promise<Result<{ granted: boolean; at: number | null }>>;
+  setConsent?(granted: boolean): Promise<Result<{ granted: boolean; at: number | null }>>;
   subscribePulse(onSample: (result: Result<NetworkPulseSample>) => void): () => void;
   getLatest(): Promise<Result<NetworkPulseSample>>;
   runSpeedTest(onProgress?: (progress: SpeedTestProgress) => void): Promise<Result<SpeedResult>>;

@@ -6,7 +6,7 @@ import type { IpcMain } from 'electron';
 import {
   NETWORK_HISTORY, NETWORK_LATEST, NETWORK_LOG, NETWORK_OUTAGES,
   NETWORK_PROGRESS, NETWORK_PULSE, NETWORK_SETTINGS_GET, NETWORK_SETTINGS_SET,
-  NETWORK_SPEEDTEST, NETWORK_STATE,
+  NETWORK_SPEEDTEST, NETWORK_STATE, NETWORK_CONSENT_GET, NETWORK_CONSENT_SET,
 } from '@/contract/networkEngine';
 import type { NetworkPulseSample } from '@/contract/services';
 import { SqliteStore } from '@/core/storage/sqliteStore';
@@ -20,6 +20,16 @@ import type {
 import { DEFAULT_NETWORK_SETTINGS } from '@/services/network/networkSeed';
 
 const SETTINGS_KEY = 'network.settings.v1';
+const CONSENT_KEY = 'network.ookla.consent.v1';
+
+export const NETPULSE_CONSENT_KEY = CONSENT_KEY;
+
+export async function readConsent(
+  kv: ReturnType<typeof createElectronStorage>,
+): Promise<{ granted: boolean; at: number | null }> {
+  const res = await kv.get<{ granted: boolean; at: number | null }>(CONSENT_KEY);
+  return res.ok && res.value ? res.value : { granted: false, at: null };
+}
 
 export interface NetworkEngineOptions {
   store: SqliteStore;
@@ -152,6 +162,16 @@ export function createNetworkEngineHandlers(options: NetworkEngineOptions): Netw
         await kv.set(SETTINGS_KEY, next);
         options.send(NETWORK_STATE, { ok: true });
         return ok(next);
+      },
+      [NETWORK_CONSENT_GET]: async () => {
+        const res = await kv.get<{ granted: boolean; at: number | null }>(CONSENT_KEY);
+        return ok(res.ok && res.value ? res.value : { granted: false, at: null });
+      },
+      [NETWORK_CONSENT_SET]: async (input) => {
+        const granted = (input as { granted: boolean }).granted;
+        const value = { granted, at: granted ? Date.now() : null };
+        await kv.set(CONSENT_KEY, value);
+        return ok(value);
       },
       [NETWORK_SPEEDTEST]: async () => {
         if (options.runSpeedTest) return options.runSpeedTest();

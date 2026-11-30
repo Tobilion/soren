@@ -183,6 +183,11 @@ export function MeasureTab({
                 {testing ? `Running (${progress?.percent ?? 0}%)…` : 'Run speed test'}
               </Button>
             </div>
+            <p className="text-[11px] text-[var(--text-muted)]" data-testid="metered-connection-note">
+              Speed tests use real network data. On a metered connection this may cost money;
+              Ookla runs only after your stored consent, otherwise the NetPulse fallback runs
+              (latency only).
+            </p>
           </div>
 
           {/* 3 Metric Tiles: Upload, Latency, Loss */}

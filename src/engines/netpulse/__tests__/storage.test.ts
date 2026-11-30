@@ -73,6 +73,36 @@ describe('NetPulse SQLite storage (Phase 7c)', () => {
     store.close();
   });
 
+  it('sets busy_timeout for concurrent main/worker connections', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soren-netpulse-concurrent-'));
+    const file = path.join(dir, 'soren.db');
+    const mainStore = SqliteStore.open(file);
+    const workerStore = SqliteStore.open(file);
+    const mainStorage = createNetpulseStorage(mainStore, { nowMs: () => NOW });
+    const workerStorage = createNetpulseStorage(workerStore, { nowMs: () => NOW });
+
+    expect(Number(mainStore.get<{ timeout: number }>('PRAGMA busy_timeout')?.timeout)).toBe(5_000);
+    expect(Number(workerStore.get<{ timeout: number }>('PRAGMA busy_timeout')?.timeout)).toBe(5_000);
+
+    // Both processes write at the same time; WAL + busy_timeout must serialize them.
+    const results = await Promise.all([
+      Promise.resolve().then(() => mainStorage.insertSample({ timestampMs: NOW, pingMs: 10 })),
+      Promise.resolve().then(() => workerStorage.insertSample({ timestampMs: NOW + 1, pingMs: 20 })),
+    ]);
+    expect(results.every((id) => id > 0)).toBe(true);
+    expect(mainStorage.countRawSamples()).toBe(2);
+    mainStore.close();
+    workerStore.close();
+  });
+
+  it('records a failed speed test as failed, never as an outage', () => {
+    const { store, storage } = harness();
+    storage.insertTest({ timestampMs: NOW, status: 'failed', detail: 'Speed test failed: refused', engine: 'ookla' });
+    expect(storage.listTests()[0]).toMatchObject({ status: 'failed', detail: 'Speed test failed: refused' });
+    expect(storage.listOutages()).toHaveLength(0);
+    store.close();
+  });
+
   it('downsamples raw samples older than 30 days into hourly buckets', () => {
     const { store, storage } = harness();
     const oldBucket = NOW - 40 * DAY;

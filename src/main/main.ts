@@ -24,12 +24,14 @@ import { startCrashLogging, logMainEvent } from './crash/crashLogging';
 import { createLifecycleCoordinator } from './lifecycle/shutdown';
 import { createServiceSupervisor, type ServiceChild } from './services/supervisor';
 import { createNetpulseStorage } from '@/engines/netpulse/storage';
-import { createNetworkEngineHandlers } from './network/networkIpc';
+import { createNetworkEngineHandlers, readConsent } from './network/networkIpc';
+import { runEngine } from '@/engines/netpulse/ooklaRunner';
 import {
   applyProbeTick,
   getLatestSample,
   handleResume,
   netpulseTickMessage,
+  sendToNetpulse,
   setLatestSample,
   setNetpulseChild,
   shouldPoll,
@@ -152,10 +154,42 @@ app.whenReady().then(async () => {
   // 7c: main persists outages/tests from the engine's tick stream; the engine
   // utility process persists individual samples to the same SQLite file.
   netpulseStorage = createNetpulseStorage(store);
+  const activeStore = store;
   networkEngine = createNetworkEngineHandlers({
-    store,
+    store: activeStore,
     send: sendToRenderer,
     getLatestSample,
+    runSpeedTest: async () => {
+      // Explicit UI click only; no launch/background invocation is wired.
+      const consent = await readConsent(createElectronStorage(activeStore));
+      const result = await runEngine({
+        consent,
+        onProgress: (progress) => networkEngine?.publishProgress(progress),
+      });
+      if (result.ok) {
+        const test = result.value;
+        sendToNetpulse({
+          type: 'speedtest-result',
+          timestampMs: test.timestamp,
+          status: test.status === 'complete' ? 'ok' : 'partial',
+          downloadMbps: test.downMbps,
+          uploadMbps: test.upMbps,
+          pingMs: test.latencyMs,
+          detail: test.errorMessage ?? null,
+        });
+      } else {
+        sendToNetpulse({
+          type: 'speedtest-result',
+          timestampMs: Date.now(),
+          status: 'failed',
+          downloadMbps: null,
+          uploadMbps: null,
+          pingMs: null,
+          detail: result.error.message,
+        });
+      }
+      return result;
+    },
   });
 
   // 6g: engines run in utility processes under the supervisor. They are STARTED

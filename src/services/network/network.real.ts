@@ -2,6 +2,7 @@
 // same interface; only the transport behind it changes.
 
 import {
+  NETWORK_CONSENT_GET, NETWORK_CONSENT_SET,
   NETWORK_HISTORY, NETWORK_LATEST, NETWORK_LOG, NETWORK_OUTAGES,
   NETWORK_PROGRESS, NETWORK_PULSE, NETWORK_SETTINGS_GET, NETWORK_SETTINGS_SET,
   NETWORK_SPEEDTEST, NETWORK_STATE,
@@ -19,6 +20,14 @@ export interface NetworkTransport {
 
 export class RealNetworkService implements NetworkService {
   constructor(private readonly transport: NetworkTransport) {}
+
+  getConsent(): Promise<Result<{ granted: boolean; at: number | null }>> {
+    return this.transport.invoke(NETWORK_CONSENT_GET, {});
+  }
+
+  setConsent(granted: boolean): Promise<Result<{ granted: boolean; at: number | null }>> {
+    return this.transport.invoke(NETWORK_CONSENT_SET, { granted });
+  }
 
   subscribePulse(onSample: (result: Result<NetworkPulseSample>) => void): () => void {
     return this.transport.on<Result<NetworkPulseSample>>(NETWORK_PULSE, onSample);

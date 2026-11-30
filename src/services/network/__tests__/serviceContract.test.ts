@@ -69,6 +69,22 @@ describe('NetworkService UI contract (Phase 7d)', () => {
     await assertServiceContract(new MockNetworkService(() => new MockStorageService()));
   }, 10_000);
 
+  it('does not launch a speed test at construction or subscription time', () => {
+    const invoked: string[] = [];
+    const service = new RealNetworkService({
+      invoke: async (channel) => {
+        invoked.push(channel);
+        return ok({}) as never;
+      },
+      on: () => () => undefined,
+    });
+    const unsubPulse = service.subscribePulse(() => undefined);
+    const unsubState = service.subscribeStateChange(() => undefined);
+    unsubPulse();
+    unsubState();
+    expect(invoked).toEqual([]);
+  });
+
   it('passes unchanged with RealNetworkService', async () => {
     await assertServiceContract(new RealNetworkService(transport));
   }, 10_000);

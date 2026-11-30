@@ -190,6 +190,11 @@ A custom frameless title bar (drag region, window controls, in-app menu) is defe
 - Launcher fixes: `start-soren.bat` builds missing renderer/main/preload bundles;
   `start-soren-web.bat` uses IPv4 `127.0.0.1` with a 60 s cap instead of an
   unbounded `localhost` wait.
+- **Downsampling backlog (Phase 7e):** hourly aggregates currently store AVG of
+  download/upload/ping/jitter/loss. Still to add before final Phase 7 audit:
+  hourly **min/max/p95** latency (and p95 loss) columns in the same migration
+  chain, plus backfill of old hourly rows; the partial unique hourly bucket index
+  prevents duplicates when re-aggregating.
 
 ## Phase 6 audit — debt and deferred items
 

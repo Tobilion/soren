@@ -13,7 +13,7 @@ import type {
   SpeedResult,
   SpeedTestProgress,
 } from '@/services/network/network.types';
-import { Button, EmptyState, ErrorState, pushToast, Skeleton } from '@/ui/primitives';
+import { Button, Dialog, EmptyState, ErrorState, pushToast, Skeleton } from '@/ui/primitives';
 import { LogTab } from './LogTab';
 import { MeasureTab } from './MeasureTab';
 import { OutagesTab } from './OutagesTab';
@@ -50,6 +50,7 @@ export function NetworkWindow(_props: WindowProps): React.ReactElement {
 
   const [testing, setTesting] = React.useState(false);
   const [progress, setProgress] = React.useState<SpeedTestProgress | null>(null);
+  const [consentOpen, setConsentOpen] = React.useState(false);
 
   const [reloadTick, setReloadTick] = React.useState(0);
 
@@ -104,6 +105,16 @@ export function NetworkWindow(_props: WindowProps): React.ReactElement {
   }, [reloadData]);
 
   const handleRunTest = async () => {
+    // 7e: Ookla runs only on this click AND only after stored first-run consent.
+    const consent = await getServices().network.getConsent?.();
+    if (!consent?.ok || !consent.value.granted) {
+      setConsentOpen(true);
+      return;
+    }
+    await performTest();
+  };
+
+  const performTest = async () => {
     setTesting(true);
     setProgress({ phase: 'latency', percent: 10, currentMbps: 0 });
     const res = await getServices().network.runSpeedTest((p) => setProgress(p));
@@ -214,6 +225,45 @@ export function NetworkWindow(_props: WindowProps): React.ReactElement {
           />
         )}
       </div>
+
+      <Dialog
+        open={consentOpen}
+        onOpenChange={setConsentOpen}
+        title="Run a real speed test?"
+        description="Soren can use your installed Ookla Speedtest CLI. It transfers data to a test server; on a metered connection this may incur charges. Consent is stored on this device and is required before the CLI runs with license/GDPR acceptance flags. Without consent, the NetPulse fallback measures latency only."
+      >
+        <div className="flex flex-wrap justify-end gap-2 mt-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="speedtest-fallback-btn"
+            onClick={() => {
+              setConsentOpen(false);
+              void performTest();
+            }}
+          >
+            Use fallback (latency only)
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            data-testid="speedtest-consent-btn"
+            onClick={() => {
+              setConsentOpen(false);
+              void (async () => {
+                const stored = await getServices().network.setConsent?.(true);
+                if (!stored?.ok) {
+                  pushToast({ title: 'Could not save consent', tone: 'danger' });
+                  return;
+                }
+                await performTest();
+              })();
+            }}
+          >
+            Allow Ookla CLI once, remember choice
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }
