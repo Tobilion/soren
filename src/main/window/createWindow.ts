@@ -48,6 +48,7 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
     height: options.height ?? 900,
     minWidth: 480,
     minHeight: 360,
+    icon: path.join(__dirname, '../../assets/icon.ico'),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

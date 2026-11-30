@@ -34,7 +34,7 @@ function stopApp() {
 let socket;
 try {
   let target = null;
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + 45_000;
   while (Date.now() < deadline && !target) {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);

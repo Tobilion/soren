@@ -10,7 +10,7 @@
 // Phase 6c additions: real SQLite-backed StorageService (`storage/soren.db`,
 // node:sqlite — verified in Electron 45.4.1), exposed over the typed IPC bridge.
 
-import { app, BrowserWindow, dialog, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, Menu, utilityProcess } from 'electron';
 import path from 'node:path';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
@@ -95,6 +95,8 @@ app.on('second-instance', () => {
 app.whenReady().then(async () => {
   // A second instance quits in installSingleInstance; do no startup work here.
   if (!gotTheLock) return;
+  // No native File/Edit/View/Window menu. Text editing shortcuts still work in inputs.
+  Menu.setApplicationMenu(null);
   const bootStartedAt = Date.now();
   // Single source of truth for app data dirs — set before any service reads a path.
   setElectronUserData(app.getPath('userData'));
@@ -192,6 +194,17 @@ app.whenReady().then(async () => {
   win.webContents.on('render-process-gone', () => setRendererReady(false));
   win.on('closed', () => setRendererReady(false));
   if (!win.webContents.isLoading()) setRendererReady(true);
+
+  // DevTools only in dev builds (SOREN_DEV_URL set by scripts/electron-dev.mjs).
+  const isDevBuild = Boolean(process.env.SOREN_DEV_URL);
+  win.webContents.on('before-input-event', (event, input) => {
+    const devToolsKey =
+      input.key === 'F12' ||
+      (input.control && input.shift && input.key.toLowerCase() === 'i');
+    if (!devToolsKey) return;
+    event.preventDefault();
+    if (isDevBuild) win.webContents.toggleDevTools();
+  });
 
   // Tray toggles and IPC writes both flow through this listener.
   dndController?.onChange((enabled) => {

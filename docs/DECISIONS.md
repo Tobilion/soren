@@ -147,6 +147,24 @@
   set `SOREN_PROBE_OUT` to a temp JSON path, then run
   `node_modules\electron\dist\electron.exe dist\probe\main.cjs`.
 
+## Deferred polish — custom window chrome
+
+Phase 6g polished the app identity: `scripts/render-icon-frames.cjs` rasterizes the
+real `SOREN_MARK_SVG` (orange `#E8572A`) directly into PNG frames at 16/24/32/48/
+64/128/256 via Chromium canvas; `scripts/generate-app-icon.mjs` packs them into
+`assets/icon.ico` and derives `assets/icon.png` / `assets/tray.png`. `createWindow`
+sets the window icon, the tray loads the 32px frame, and electron-builder uses the
+ICO for the exe/installer/uninstaller.
+
+Phase 6g removed the native File/Edit/View/Window menu but deliberately kept the
+native OS title bar/frame. `Menu.setApplicationMenu(null)` is set at startup;
+F12 / Ctrl+Shift+I toggle DevTools only when `SOREN_DEV_URL` is present (dev build),
+and are swallowed in packaged builds. Copy/paste/undo were probed over CDP in the
+packaged app (typed `abc` → paste → `abcabc` → undo → `abc`; insertText/undo via
+`execCommand` succeeded). Win32 `GetMenu(hwnd)` returned 0 with no items.
+
+A custom frameless title bar (drag region, window controls, in-app menu) is deferred; when added it must preserve native text-editing shortcuts, keyboard focus rings and drag/resize at all widths. DevTools remains reachable only via F12 / Ctrl+Shift+I in dev builds.
+
 ## Packaged blank-page defect (Phase 6 post-audit fix)
 
 - Symptom: `Soren Setup 1.0.0.exe` opened a window with a white page. CDP on the
