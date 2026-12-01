@@ -17,6 +17,9 @@ const ENV_SECRET_KEY_RE =
 const URL_CREDENTIALS_RE = /([a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)([^@\s"']+)(@)/gi;
 
 const BEARER_HEADER_RE = /\b(Bearer)\s+([A-Za-z0-9\-._~+/]+=*)/gi;
+const PROVIDER_TOKEN_RE =
+  /\b(?:sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{25,})\b/g;
+const NPM_AUTH_TOKEN_RE = /(_authToken)\s*=\s*([A-Za-z0-9+/=_-]{16,})/gi;
 
 /**
  * Pure secret redactor for terminal output and clipboard export.
@@ -31,6 +34,8 @@ export function redact(text: string): string {
   out = out.replace(AWS_SECRET_LINE_RE, '$1$2$3[REDACTED]$3');
   out = out.replace(JWT_RE, '[REDACTED:JWT]');
   out = out.replace(BEARER_HEADER_RE, '$1 [REDACTED:TOKEN]');
+  out = out.replace(PROVIDER_TOKEN_RE, '[REDACTED:PROVIDER_TOKEN]');
+  out = out.replace(NPM_AUTH_TOKEN_RE, '$1=[REDACTED]');
   out = out.replace(URL_CREDENTIALS_RE, '$1[REDACTED]$3');
   out = out.replace(ENV_SECRET_KEY_RE, '$1$2=[REDACTED]');
   return out;
