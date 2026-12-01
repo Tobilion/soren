@@ -29,7 +29,8 @@ describe('console executor (Phase 8e)', () => {
       },
     });
     expect((await handle.done).ok).toBe(true);
-    expect(calls[0]!.command).toBe('npm');
+    expect(calls[0]!.command).toMatch(/(^npm(\.cmd)?$)|node(\.exe)?$/i);
+    expect(calls[0]!.args.join(' ')).toContain('dev');
     expect(calls[0]!.args).toEqual(['run', 'dev']);
     expect(calls[0]!.options.shell).toBe(false);
     expect(calls[0]!.options.env).not.toHaveProperty('SECRET_TOKEN');

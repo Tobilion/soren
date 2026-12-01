@@ -2,6 +2,8 @@
 // Dangerous commands are rejected by core/safety before any spawn happens.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { assertCommandExecutable } from '@/core/safety';
 
 export const ALLOWED_EXECUTABLES = new Set([
@@ -42,10 +44,16 @@ export function toArgv(command: string): string[] {
 
 export function executePlan(rawCommand: string, options: ExecutorOptions): ExecutionHandle {
   assertCommandExecutable(rawCommand, { env: options.env });
-  const [executable, ...args] = toArgv(rawCommand);
-  if (!executable || !ALLOWED_EXECUTABLES.has(executable.toLowerCase())) {
-    throw new Error(`Executable not allowed: ${executable ?? 'empty'}`);
+  const [rawExecutable, ...rawArgs] = toArgv(rawCommand);
+  if (!rawExecutable || !ALLOWED_EXECUTABLES.has(rawExecutable.toLowerCase())) {
+    throw new Error(`Executable not allowed: ${rawExecutable ?? 'empty'}`);
   }
+  // Windows npm/npx are .cmd shims: spawn the npm CLI through node.exe with an
+  // argv array instead of a shell, preserving shell:false and no injection.
+  const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  const isNpmShim = process.platform === 'win32' && /^npm$|^npx$/i.test(rawExecutable);
+  const executable = isNpmShim && fs.existsSync(npmCli) ? process.execPath : rawExecutable;
+  const args = isNpmShim && fs.existsSync(npmCli) ? [npmCli, ...rawArgs] : rawArgs;
 
   const spawnFn = options.spawnFn ?? ((command: string, spawnArgs: string[], spawnOptions: Record<string, unknown>) =>
     spawn(command, spawnArgs, spawnOptions as Parameters<typeof spawn>[2]));

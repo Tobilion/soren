@@ -32,7 +32,10 @@ export class RealConsoleService implements ConsoleService {
       const done = Promise.resolve(err({ code: 'NOT_FOUND' as const, message: 'Project is not registered.', retryable: true }));
       return { cancel: () => undefined, done };
     }
-    const handle = executePlan(plan.resolvedCommand, {
+    // The matcher's resolved command includes a display-only `cd <project> &&`;
+    // execution is already rooted in the registered project directory.
+    const command = plan.resolvedCommand.replace(/^cd\s+\S+\s*&&\s*/i, '');
+    const handle = executePlan(command, {
       cwd: root,
       spawnFn: this.options.spawnFn,
       killTree: this.options.killTree,
