@@ -9,7 +9,7 @@ import { err, ok, type Result } from '@/contract/result';
 import {
   ooklaProgressEvent, parseOoklaLine, resultToFinal, type OoklaProgressEvent,
 } from './speedtestJsonl';
-import { probeWithFallback } from './probes';
+import { measureFallback } from './cloudflareFallback';
 import type { SpeedResult, SpeedTestProgress } from '@/services/network/network.types';
 
 export const OOKLA_STALL_MS = 30_000;
@@ -29,6 +29,7 @@ export interface EngineOptions {
   ) => ChildProcess;
   killTree?: (pid: number) => void;
   probeFn?: () => Promise<{ pingMs: number | null; lossPct: number | null; via: string }>;
+  fallbackFn?: () => Promise<{ engine: string; downMbps: number; upMbps: number; latencyMs: number }>;
   now?: () => number;
   stallMs?: number;
   maxMs?: number;
@@ -78,27 +79,43 @@ function progressFrom(event: OoklaProgressEvent): SpeedTestProgress {
 }
 
 async function runFallback(options: EngineOptions, reason: string): Promise<Result<SpeedResult>> {
-  const probe = options.probeFn
-    ? options.probeFn()
-    : probeWithFallback('1.1.1.1').then((result) => ({
-        pingMs: result.ping?.averageMs ?? result.fallback.latencyMs,
-        lossPct: result.ping?.lossPct ?? null,
-        via: result.fallback.via,
-      }));
-  const sample = await probe;
-  options.onProgress?.({ phase: 'latency', percent: 30, currentMbps: 0, latencyMs: sample.pingMs ?? undefined });
-  options.onProgress?.({ phase: 'complete', percent: 100, currentMbps: 0 });
-  return ok({
-    id: `speed-${(options.now ?? Date.now)()}`,
-    timestamp: (options.now ?? Date.now)(),
-    status: 'partial',
-    downMbps: null,
-    upMbps: null,
-    latencyMs: sample.pingMs,
-    jitterMs: null,
-    lossPct: sample.lossPct,
-    errorMessage: `NetPulse fallback (${sample.via}): ${reason}; throughput not measured`,
-  });
+  const measure = options.fallbackFn ?? (() => measureFallback());
+  try {
+    const result = await measure();
+    options.onProgress?.({ phase: 'download', percent: 45, currentMbps: result.downMbps });
+    options.onProgress?.({ phase: 'upload', percent: 75, currentMbps: result.upMbps });
+    options.onProgress?.({ phase: 'complete', percent: 100, currentMbps: result.upMbps, latencyMs: result.latencyMs });
+    const at = (options.now ?? Date.now)();
+    return ok({
+      id: `speed-${at}`,
+      timestamp: at,
+      status: 'complete',
+      downMbps: result.downMbps,
+      upMbps: result.upMbps,
+      latencyMs: result.latencyMs,
+      jitterMs: null,
+      lossPct: 0,
+      errorMessage: `${result.engine}: ${reason}`,
+    });
+  } catch (error) {
+    // Last resort: latency-only probe, honestly labeled partial.
+    const sample = options.probeFn
+      ? await options.probeFn()
+      : { pingMs: null, lossPct: null, via: 'unavailable' };
+    options.onProgress?.({ phase: 'complete', percent: 100, currentMbps: 0 });
+    const at = (options.now ?? Date.now)();
+    return ok({
+      id: `speed-${at}`,
+      timestamp: at,
+      status: 'partial',
+      downMbps: null,
+      upMbps: null,
+      latencyMs: sample.pingMs,
+      jitterMs: null,
+      lossPct: sample.lossPct,
+      errorMessage: `NetPulse fallback (${sample.via}): ${reason}; throughput measurement failed: ${(error as Error).message}`,
+    });
+  }
 }
 
 /** Entry point used only by the explicit "Run speed test" UI action. */

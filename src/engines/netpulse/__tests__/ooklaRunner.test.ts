@@ -20,10 +20,11 @@ describe('Speedtest engine consent gating (Phase 7e)', () => {
       binaryPath: 'C:\\speedtest.exe',
       spawnFn: spawnFn as unknown as EngineOptions['spawnFn'],
       probeFn: async () => ({ pingMs: 17, lossPct: 0, via: 'icmp' }),
+      fallbackFn: async () => ({ engine: 'cloudflare-fallback', downMbps: 40, upMbps: 10, latencyMs: 17 }),
       now: () => 1,
     });
     expect(spawnFn).not.toHaveBeenCalled();
-    expect(result.ok && result.value.status).toBe('partial');
+    expect(result.ok && result.value.status).toBe('complete');
     expect(result.ok && result.value.errorMessage).toContain('consent not stored');
   });
 
@@ -60,6 +61,7 @@ describe('Speedtest engine consent gating (Phase 7e)', () => {
       consent: { granted: true, at: 1 },
       binaryPath: null,
       probeFn: async () => ({ pingMs: 25, lossPct: 0, via: 'tcp' }),
+      fallbackFn: async () => ({ engine: 'cloudflare-fallback', downMbps: 35, upMbps: 9, latencyMs: 25 }),
       now: () => 1,
     });
     expect(result.ok && result.value.errorMessage).toContain('Ookla CLI not installed');
