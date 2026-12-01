@@ -119,6 +119,20 @@ describe('ServiceSupervisor (Phase 6g)', () => {
     }
   });
 
+  it('does not time out a child that reports ready (Phase 7 audit fix)', () => {
+    vi.useFakeTimers();
+    try {
+      const { supervisor, children } = harness();
+      supervisor.start('console');
+      children[0]!.emit('message', { type: 'ready' });
+      vi.advanceTimersByTime(15_000);
+      expect(supervisor.getStatus('console')?.state).toBe('ready');
+      supervisor.stopAll();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stopAll kills children and reports every service stopped', () => {
     vi.useFakeTimers();
     try {

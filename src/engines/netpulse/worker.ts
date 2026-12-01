@@ -31,8 +31,7 @@ export interface PollTickMessage {
 type IncomingMessage =
   | { type: 'probe'; target: string }
   | { type: 'poll-start'; targets: string[]; intervalMs?: number }
-  | { type: 'poll-stop' }
-  | { type: 'speedtest-result'; timestampMs: number; status: 'ok' | 'failed' | 'partial'; downloadMbps: number | null; uploadMbps: number | null; pingMs: number | null; detail: string | null };
+  | { type: 'poll-stop' };
 
 const port = process.parentPort;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -107,24 +106,14 @@ port?.on('message', (event: { data: unknown }) => {
     }, intervalMs);
     return;
   }
-  if (message.type === 'speedtest-result') {
-    storage?.insertTest({
-      timestampMs: message.timestampMs,
-      status: message.status,
-      downloadMbps: message.downloadMbps,
-      uploadMbps: message.uploadMbps,
-      pingMs: message.pingMs,
-      detail: message.detail,
-      engine: 'speedtest',
-    });
-    port?.postMessage({ type: 'test-saved', timestampMs: message.timestampMs });
-    return;
-  }
   if (message.type === 'poll-stop' && timer) {
     clearInterval(timer);
     timer = null;
   }
 });
+
+// Tell the supervisor we are alive before the 15s start timeout expires.
+post({ type: 'ready', detail: 'netpulse worker ready' });
 
 // Exported for characterization tests; no side effects on import in Node.
 export const netpulseWorkerInternals = { probeTargets, pingArgs };

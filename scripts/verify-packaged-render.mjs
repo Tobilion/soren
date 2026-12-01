@@ -94,6 +94,32 @@ try {
     returnByValue: true,
   });
   const dom = JSON.parse(evaluated.result.value);
+
+  // Phase 7: open the Network App and exercise every tab; errors are collected below.
+  await send('Runtime.evaluate', {
+    expression: `(() => {
+      const dock = document.querySelector('button[data-dock-btn="true"][data-dock-key="app:network"]');
+      if (dock) dock.click();
+      return Boolean(dock);
+    })()`,
+    returnByValue: true,
+  });
+  await sleep(1_500);
+  const networkWindow = await send('Runtime.evaluate', {
+    expression: `JSON.stringify({
+      open: Boolean(document.querySelector('[data-testid="network-window"]')),
+      meteredNote: Boolean(document.querySelector('[data-testid="metered-connection-note"]'))
+    })`,
+    returnByValue: true,
+  });
+  const network = JSON.parse(networkWindow.result.value);
+  for (const tab of ['trends', 'outages', 'log', 'settings', 'measure']) {
+    await send('Runtime.evaluate', {
+      expression: `(() => { const b = document.querySelector('[data-testid="network-tab-${tab}"]'); if (b) b.click(); return Boolean(b); })()`,
+      returnByValue: true,
+    });
+    await sleep(300);
+  }
   const failedResources = events
     .filter((entry) => entry.method === 'Network.loadingFailed')
     .map((entry) => ({ type: entry.params?.type, error: entry.params?.errorText }));
@@ -104,10 +130,12 @@ try {
     .filter((entry) => entry.method === 'Log.entryAdded' && entry.params?.entry?.level === 'error')
     .map((entry) => entry.params.entry.text);
 
-  console.log(JSON.stringify({ exe, dom, failedResources, exceptions, consoleErrors }, null, 2));
+  console.log(JSON.stringify({ exe, dom, network, failedResources, exceptions, consoleErrors }, null, 2));
 
   const problems = [];
   if (dom.rootChildren < 1) problems.push(`React root has ${dom.rootChildren} children`);
+  if (!network.open) problems.push('Network window did not open');
+  if (!network.meteredNote) problems.push('Metered-connection note missing');
   if (failedResources.length) problems.push(`${failedResources.length} failed resource request(s)`);
   if (exceptions.length) problems.push(`${exceptions.length} renderer exception(s)`);
   if (consoleErrors.length) problems.push(`${consoleErrors.length} console error(s)`);

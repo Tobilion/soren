@@ -128,8 +128,12 @@ export function createServiceSupervisor(options: ServiceSupervisorOptions): Serv
     entry.child = child;
 
     child.on('message', (message) => {
-      if (entry.status.state !== 'starting') return;
       const data = message as { type?: string; line?: string; detail?: string };
+      if (data?.type === 'ready' && entry.timeout) {
+        clearTimeout(entry.timeout);
+        entry.timeout = null;
+      }
+      if (entry.status.state !== 'starting') return;
       if (data?.type === 'log' && typeof data.line === 'string') {
         entry.logs.push(data.line);
         if (entry.logs.length > logTail) entry.logs.shift();

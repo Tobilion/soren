@@ -31,7 +31,6 @@ import {
   getLatestSample,
   handleResume,
   netpulseTickMessage,
-  sendToNetpulse,
   setLatestSample,
   setNetpulseChild,
   shouldPoll,
@@ -168,24 +167,23 @@ app.whenReady().then(async () => {
       });
       if (result.ok) {
         const test = result.value;
-        sendToNetpulse({
-          type: 'speedtest-result',
+        // Persist in main: the worker may be restarted or busy with probes, and
+        // a speed test can outlive its 15s start watchdog window.
+        netpulseStorage?.insertTest({
           timestampMs: test.timestamp,
           status: test.status === 'complete' ? 'ok' : 'partial',
           downloadMbps: test.downMbps,
           uploadMbps: test.upMbps,
           pingMs: test.latencyMs,
           detail: test.errorMessage ?? null,
+          engine: test.errorMessage?.startsWith('Ookla') ? 'ookla' : 'netpulse-fallback',
         });
       } else {
-        sendToNetpulse({
-          type: 'speedtest-result',
+        netpulseStorage?.insertTest({
           timestampMs: Date.now(),
           status: 'failed',
-          downloadMbps: null,
-          uploadMbps: null,
-          pingMs: null,
           detail: result.error.message,
+          engine: 'speedtest',
         });
       }
       return result;
