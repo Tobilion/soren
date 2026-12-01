@@ -25,6 +25,7 @@ import { createLifecycleCoordinator } from './lifecycle/shutdown';
 import { createServiceSupervisor, type ServiceChild } from './services/supervisor';
 import { createNetpulseStorage } from '@/engines/netpulse/storage';
 import { createNetworkEngineHandlers, readConsent } from './network/networkIpc';
+import { registerConsoleRegistryIpcHandlers } from './console/projectRegistry';
 import { runEngine } from '@/engines/netpulse/ooklaRunner';
 import {
   applyProbeTick,
@@ -149,6 +150,8 @@ app.whenReady().then(async () => {
   // Item 5: main owns DND (tray and Settings UI read/write it over IPC).
   dndController = await createDndController(createElectronStorage(store));
   registerDndIpcHandlers(dndController);
+
+  registerConsoleRegistryIpcHandlers({ getWindow: () => mainWindow });
 
   // 7c: main persists outages/tests from the engine's tick stream; the engine
   // utility process persists individual samples to the same SQLite file.

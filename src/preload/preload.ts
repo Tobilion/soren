@@ -13,6 +13,7 @@ import '@/contract/dnd';
 import '@/contract/serviceStatus';
 import '@/contract/scheduler';
 import '@/contract/networkEngine';
+import '@/contract/consoleEngine';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,
