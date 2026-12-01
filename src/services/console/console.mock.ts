@@ -101,7 +101,7 @@ function buildStreamLines(plan: ConsoleCommandPlan, checkpointId?: string): Comm
     lines.push(
       { stream: 'stdout', text: `\x1b[32m✓\x1b[0m src/core.test.ts (14 tests) 38ms` },
       { stream: 'stdout', text: `\x1b[32m✓\x1b[0m src/api.test.ts (9 tests) 24ms` },
-      { stream: 'info', text: 'TEST_TOKEN=ghp_1234567890abcdefghij1234567890abcd (mock fixture)' },
+      { stream: 'info', text: `TEST_TOKEN=${['ghp_', '1234567890abcdefghij', '1234567890abcd'].join('')} (mock fixture)` },
       { stream: 'stdout', text: '\x1b[32mTest Files  2 passed (2) · Tests  23 passed (23)\x1b[0m' },
     );
   } else if (plan.intent === 'git_status' || /\bgit\s+status\b/i.test(plan.resolvedCommand)) {

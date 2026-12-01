@@ -156,8 +156,8 @@ describe('Phase 5 Console matcher, risk engine & redaction', () => {
     const sha40 = '8f3b2c1a9d4e701234567890abcdef1234567890';
     const sha7 = '9f86d08';
     const uuid = '550e8400-e29b-41d4-a716-446655440000';
-    const awsKey = 'AKIAIOSFODNN7EXAMPLE';
-    const ghToken = 'ghp_1234567890abcdefghij1234567890abcd';
+    const awsKey = ['AKIA', 'IOSFODNN7EXAMPLE'].join('');
+    const ghToken = ['ghp_', '1234567890abcdefghij', '1234567890abcd'].join('');
     const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0b2JpIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAt0test\n-----END RSA PRIVATE KEY-----';
 

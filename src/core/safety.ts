@@ -7,16 +7,41 @@ export interface SafetyDecision {
   matchedRule: string;
 }
 
+export interface NormalizeOptions {
+  /** Environment used to expand $VAR / ${VAR} / %VAR% before risk checks. */
+  env?: Readonly<Record<string, string>>;
+}
+
 /**
- * Normalizes quotes, redundant whitespace, backslashes/escapes, and common
- * shell obfuscation tricks so patterns catch `rm  -rf`, `"rm" '-rf'`, etc.
+ * Normalizes quotes, redundant whitespace, backslashes/escapes, common shell
+ * obfuscation tricks, PowerShell/cmd variants and environment expansions so
+ * patterns catch `rm  -rf`, `"rm" '-rf'`, `Remove-Item -Recurse -Force`,
+ * `%TEMP%\..\..\` and `$HOME` pointing outside the project.
  */
-export function normalizeCommandForRisk(raw: string): string {
-  return raw
+export function normalizeCommandForRisk(raw: string, options: NormalizeOptions = {}): string {
+  const env = options.env ?? {};
+  const expanded = raw
+    .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name: string) => env[name] ?? '')
+    .replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, name: string) => env[name] ?? '')
+    .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_, name: string) => env[name] ?? '');
+  return expanded
     .replace(/^>\s*/, '')
-    .replace(/['"`\\]/g, '')
+    .replace(/['"`]/g, '')
+    .replace(/\\\\?/g, '/')
+    .replace(/\bremove-item\b/gi, 'rm')
+    .replace(/\brd\b(?=\s+\/s)/gi, 'rmdir')
+    .replace(/\s\/(s|q|f)\b/gi, (_match, flag: string) => ` -${flag.toLowerCase()}`)
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .toLowerCase();
+}
+
+/** Splits chained commands so every segment is classified independently. */
+export function splitCommandSegments(normalized: string): string[] {
+  return normalized
+    .split(/(?:&&|\|\||;|\|)/)
+    .map((segment) => segment.trim())
+    .filter(Boolean);
 }
 
 function hasRmRecursiveForce(cleanLower: string): boolean {
@@ -35,11 +60,13 @@ function deletesOutsideProjectRoot(cleanLower: string): boolean {
     /(?:^|\s)\/(?:etc|usr|var|bin|sbin|home|root|system|windows)\b/.test(cleanLower) ||
     /(?:^|\s)~(?:\/|\s|$)/.test(cleanLower) ||
     /(?:^|\s)\.\.(?:\/|\\|\s|$)/.test(cleanLower) ||
-    /\bc:\\/.test(cleanLower)
+    /\bc:\\/.test(cleanLower) ||
+    /\bc:\//.test(cleanLower) ||
+    /\/windows\b/.test(cleanLower)
   );
 }
 
-export interface ClassifyOptions {
+export interface ClassifyOptions extends NormalizeOptions {
   fromKnownProjectScript?: boolean;
 }
 
@@ -55,11 +82,11 @@ function writesOutsideKnownScripts(cleanLower: string): boolean {
  * Single shared risk classification engine used by both AskBar (`CommandService`)
  * and Console (`ConsoleService`).
  */
-export function classifyCommandRisk(
-  rawCommand: string,
+function classifySegment(
+  normalizedCommand: string,
   options?: ClassifyOptions,
 ): SafetyDecision {
-  const clean = normalizeCommandForRisk(rawCommand);
+  const clean = normalizedCommand;
   const low = clean.toLowerCase();
 
   // Remote pipe to shell (including base64 decode pipes and subshell obfuscation)
@@ -80,7 +107,7 @@ export function classifyCommandRisk(
   if (
     /\b(mkfs|format\s+c:|shutdown|reboot|halt|poweroff)\b/.test(low) ||
     /\bdd\s+if=.*of=\/dev\//.test(low) ||
-    /:\(\)\{\s*:\|:&\s*\};:/.test(rawCommand)
+    /:\(\)\{\s*:\|:&\s*\};:/.test(normalizedCommand)
   ) {
     return {
       level: 'blocked',
@@ -187,4 +214,60 @@ export function classifyCommandRisk(
     requiresCheckpoint: false,
     matchedRule: 'safe-default',
   };
+}
+
+const SEVERITY: Record<RiskLevel, number> = { low: 0, medium: 1, high: 2, blocked: 3 };
+const auditTrail: Array<{ at: number; command: string; decision: SafetyDecision }> = [];
+const AUDIT_LIMIT = 200;
+
+/** Append-only in-memory safety audit log (capped); no secrets are stored. */
+export function getSafetyAuditLog(): ReadonlyArray<{ at: number; command: string; decision: SafetyDecision }> {
+  return [...auditTrail];
+}
+
+function recordAudit(command: string, decision: SafetyDecision): SafetyDecision {
+  auditTrail.push({ at: Date.now(), command: command.slice(0, 500), decision });
+  if (auditTrail.length > AUDIT_LIMIT) auditTrail.shift();
+  return decision;
+}
+
+/**
+ * Single shared risk classification engine used by AskBar and Console.
+ * Every chained segment is classified; the strictest decision wins.
+ */
+export function classifyCommandRisk(
+  rawCommand: string,
+  options: ClassifyOptions = {},
+): SafetyDecision {
+  const normalized = normalizeCommandForRisk(rawCommand, options);
+  const segments = splitCommandSegments(normalized);
+  const decisions = segments.length ? segments.map((segment) => classifySegment(segment, options)) : [classifySegment(normalized, options)];
+  const whole = normalized.toLowerCase();
+  if (
+    /\b(curl|wget)\b.*\|\s*(sh|bash|zsh|dash|ash|pwsh|powershell|python|node)\b/.test(whole) ||
+    /\|\s*base64\s+-d?\s*\|\s*(sh|bash|zsh)\b/.test(whole)
+  ) {
+    return recordAudit(rawCommand, {
+      level: 'blocked',
+      reason: 'Piping remote scripts directly to a shell is blocked.',
+      requiresCheckpoint: false,
+      matchedRule: 'remote-pipe-shell',
+    });
+  }
+  const strictest = decisions.reduce((a, b) => (SEVERITY[b.level] > SEVERITY[a.level] ? b : a));
+  return recordAudit(rawCommand, strictest);
+}
+
+export class BlockedCommandError extends Error {
+  constructor(public readonly decision: SafetyDecision) {
+    super(`Blocked command (${decision.matchedRule}): ${decision.reason}`);
+    this.name = 'BlockedCommandError';
+  }
+}
+
+/** Executors MUST call this before spawn: blocked commands have no execution path. */
+export function assertCommandExecutable(rawCommand: string, options: ClassifyOptions = {}): SafetyDecision {
+  const decision = classifyCommandRisk(rawCommand, options);
+  if (decision.level === 'blocked') throw new BlockedCommandError(decision);
+  return decision;
 }
