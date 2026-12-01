@@ -8,6 +8,7 @@ import type {
 } from '@/contract';
 import { MockCommandService } from './command/command.mock';
 import { MockConsoleService } from './console/console.mock';
+import { RealConsoleService } from './console/console.real';
 import type { ConsoleService } from './console/console.types';
 import { MockFlashcardsService } from './flashcards/flashcards.mock';
 import type { FlashcardsService } from './flashcards/flashcards.types';
@@ -53,7 +54,9 @@ function buildDefaultServices(): SorenServices {
     network,
     networkPulse: network,
     command: new MockCommandService(),
-    console: new MockConsoleService(getActiveStorage),
+    console: hasMainBridge
+      ? new RealConsoleService()
+      : new MockConsoleService(getActiveStorage),
     notesQuick: new MockNotesQuickService(getActiveStorage),
     notes: new MockNotesService(getActiveStorage),
     reminders: new MockRemindersService(),
