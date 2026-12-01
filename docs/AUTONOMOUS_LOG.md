@@ -50,3 +50,23 @@ Ookla CLI bundling/license; Soren license and third-party notices before publish
 
 ### Still simulated carried forward
 `scripts/service-worker.mjs` (console/studyflash/storage placeholders until their real engines land), Stage A mocks outside Network, outage cause `unknown`, background-monitoring setting/tray indicator, hourly min/max/p95 downsampling backlog.
+
+## Phase 8 — verdict: PASS WITH NOTED RISKS
+
+- Sub-steps committed locally: `91f2e86` (8a safety), `7cd2bde` (8b redaction), `186b9c4` (8c registry/picker), `1439f29` (8d matcher, AI off), `5fc97e5` (8e executor), `e5440fa` (8f checkpoints), `47ed795` (8g real ConsoleService), plus audit fixes `deaf725`, `b193704`, `74f44d4`.
+- Gates: lint 0, `npm test` 62 files / 244 tests, `npm run test:perf` 4/4.
+- Packaged proof: rebuilt installer, silent install, `verify:packaged` exit 0; Console window opens with zero failed resources, exceptions or console errors.
+- Demo: `RealConsoleService` on a throwaway temp project, "start the dev server for oja" → matched `dev_server`, engine `deterministic` (AI off), real `npm run dev` executed `ok:true`. No listening ports from the demo process.
+- Source untouched: original LPC `git status --short -- '*.js' '*.ts'` empty, HEAD c8723ebe.
+- Blocked commands throw `BlockedCommandError` before spawn; checkpoint restored on throwaway repo; non-git folders refused and documented.
+
+### NOT RUN (Phase 8)
+1. Full LPC characterization suite (semantic matcher embedding model) — only an 11-case deterministic subset ported.
+2. Native folder-picker dialog click (OS UI) — manual: Console → register project → verify canonicalization.
+3. Real AI/Ollama path — off by default, not run.
+4. Real project discovery from LPC data dir — mock entries still used.
+
+### Needs decision (Phase 8)
+- Non-git project folders: checkpoint refused (safest default); confirm if Tobi wants `git init` on registration.
+- Ollama endpoint/model and AI opt-in UX.
+- SM-2 divergences (Phase 9) deferred.
