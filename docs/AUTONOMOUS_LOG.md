@@ -23,3 +23,30 @@
 - Ookla CLI is user-installed (winget, per-user), never bundled; license text unverified → **needs decision** for bundling.
 - Fallback host lives in engine config (`speed.cloudflare.com` default, overridable), not in UI.
 - No force-push; tag `phase-7-done` created fresh (not moved).
+
+## RESUME POINT — Phase 8 not started (context budget exhausted)
+
+State: `main` is clean and pushed through `eaab672` with `phase-7-done` on the same commit. No Phase 8 files exist yet except Soren's pre-existing Stage A console mocks.
+
+### Phase 8 sub-step checklist (do in order; commit locally after each)
+1. **8a Engine port (no UI):** read-only source at `C:\Users\tobil\Desktop\Projects\Project console` (`server/` contains the engine: `intents/`, `routes/`, `wsHandlers/`, `safety/`, `sessions/`, `checkpoint*`, `projectDiscovery`, Ollama client). Consult `docs/audit/console-PARITY.md` and `console-PARITY.md` in the source. Port matching pipeline, safety layers, project discovery, checkpointing and conversation/history into `src/engines/project-console/`; write `ConsoleEngineAdapter` implementing the existing `ConsoleService`; run in a utility process behind typed Zod IPC; port the original test suite as characterization tests without editing assertions. Prove source untouched with `git -C <source> status --short -- '*.js' '*.ts'` and HEAD hash.
+2. **8b Chat button + conversation:** TopBar/Dock persistent Chat, default `Ctrl+Shift+Space`, shared conversation store with Console App and Home AskBar, deterministic first / AI only when enabled, risk cards, streaming, clear/new, copy.
+3. **8c Console App redesign:** parity UI with history search/pin/rerun, plan cards, output panel, checkpoints, safety log, settings; always-dark mono surface; no AI dependency.
+4. **8d Real execution + safety + cwd escape hardening:** throwaway repos/dummy children only; never touch real projects/ports.
+5. **8e Data continuity:** import from original console data dir into copies, never modify the source.
+6. Full Phase 8 audit (Steps 1–7), packaged proof with `verify:packaged` extended to Chat + Console, then push only if PASS/PASS WITH NOTED RISKS and no blockers; create/push `phase-8-done`.
+
+### Remaining phases (same loop)
+- **Phase 9 StudyFlash:** find DB; if unreadable, generated fixture DB, real import NOT RUN, list every SM-2 divergence without fixing legacy.
+- **Phase 10 Power tools:** scanner/port manager tests only against throwaway dirs and dummy children; Phase 10 item 5 DEFERRED.
+- **Phase 11 Map/Editor:** function-level call graph is OUT of scope.
+- **Phase 12 Ship:** CI file written but NOT RUN locally; auto-update disabled; no releases published.
+
+### NOT RUN carried forward
+Captive portal, real VPN, physical Wi-Fi outage demo, physical suspend, side-by-side standalone NetPulse comparison (see Phase 7 section above for exact manual steps).
+
+### Needs decision carried forward
+Ookla CLI bundling/license; Soren license and third-party notices before publishing; Phase 9 SM-2 divergences; any "ask me" item discovered in later parity matrices.
+
+### Still simulated carried forward
+`scripts/service-worker.mjs` (console/studyflash/storage placeholders until their real engines land), Stage A mocks outside Network, outage cause `unknown`, background-monitoring setting/tray indicator, hourly min/max/p95 downsampling backlog.
