@@ -147,6 +147,11 @@
   set `SOREN_PROBE_OUT` to a temp JSON path, then run
   `node_modules\electron\dist\electron.exe dist\probe\main.cjs`.
 
+## Phase 8 — Console engine decisions
+
+- **8f non-git folders:** checkpoint creation is refused (safest, reversible default) when the registered project folder is not a git repo or has uncommitted changes; the high-risk command is then not executed. No automatic `git init` on user folders.
+- AI fallback is OFF by default in the deterministic matcher; a characterization stub test fails if any AI call happens before deterministic matching.
+
 ## Deferred polish — custom window chrome
 
 Phase 6g polished the app identity: `scripts/render-icon-frames.cjs` rasterizes the
