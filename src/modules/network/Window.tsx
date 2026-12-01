@@ -179,7 +179,7 @@ export function NetworkWindow(_props: WindowProps): React.ReactElement {
         ) : loadState === 'error' ? (
           <ErrorState
             title="Could not load Network diagnostics"
-            message="Mock network telemetry returned an error."
+            message="Could not load network diagnostics."
             details={loadError ?? undefined}
             onRetry={() => {
               setLoadState('loading');

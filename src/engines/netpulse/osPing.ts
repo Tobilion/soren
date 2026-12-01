@@ -30,7 +30,7 @@ const LOSS_RE = /(\d+(?:[.,]\d+)?)\s*%\s*(?:loss|perte|verlust|perdidos|perda|pe
 const SENT_RE = /(?:Sent|envoyés|Gesendet|enviados|enviadas|verzonden|أُرسلت)\s*=\s*(\d+)/i;
 const RECEIVED_RE = /(?:Received|reçus|Empfangen|recibidos|recebidos|ontvangen|تم استلامها)\s*=\s*(\d+)/i;
 const MS_RE = /(\d+(?:[.,]\d+)?)\s*ms/gi;
-const HOST_RE = /(?:\d{1,3}\.){3}\d{1,3}|[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+){1,}/;
+const HOST_RE = /(?:[0-9a-fA-F]{1,4}:){2,}[0-9a-fA-F:]*|(?:\d{1,3}\.){3}\d{1,3}|[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+){1,}/;
 
 const numeric = (raw: string): number => Number(raw.replace(',', '.'));
 
@@ -41,7 +41,7 @@ export function parsePingOutput(output: string | null | undefined): PingSample |
 
   const statsLine = lines.find((line) => STATS_WORDS.some((word) => line.toLowerCase().includes(word.toLowerCase())));
   const headerLine = lines.find((line) => /^(ping|pinging|ping de|رد ping)\b/i.test(line)) ?? lines[0];
-  const target = (statsLine?.match(HOST_RE) ?? headerLine.match(HOST_RE) ?? text.match(HOST_RE))?.[0] ?? 'unknown';
+  const target = ((statsLine?.match(HOST_RE) ?? headerLine.match(HOST_RE) ?? text.match(HOST_RE))?.[0] ?? 'unknown').replace(/:$/, '');
 
   const repliesMs: number[] = [];
   for (const line of lines) {

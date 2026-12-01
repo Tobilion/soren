@@ -187,6 +187,7 @@ export function MeasureTab({
               Speed tests use real network data. On a metered connection this may cost money;
               Ookla runs only after your stored consent, otherwise the NetPulse
               fallback measures real throughput via its own engine (no host is configured here).
+              To enable Ookla: <code>winget install Ookla.Speedtest.CLI</code> (user scope, no admin).
             </p>
           </div>
 
