@@ -81,6 +81,10 @@ function resolveIntentCommand(
   });
 }
 
+function trimPoliteness(value: string): string {
+  return value.replace(/(?:^|\s+)please\s*$/i, '').trim();
+}
+
 function extractIntentAndSlot(clean: string): {
   intent: ConsoleIntent | null;
   slot: string;
@@ -89,24 +93,24 @@ function extractIntentAndSlot(clean: string): {
   const low = clean.toLowerCase();
 
   const devMatch = clean.match(
-    /^(?:please\s+)?(?:start|launch|run|boot|stat)?\s*(?:the\s+)?(?:dev(?:elopment)?\s*serv(?:er)?|devserver|serve)\s*(?:for|in|on|of)?\s*(.*)$/i,
+    /^(?:please\s+)?(?:(?:start|stat|launch|run|boot|open)\s+)?(?:(?:the|this|its)\s+)?(?:dev(?:elopment)?\s*serv(?:er)?|devserver|serve|site|server|app|project)\b\s*(?:for|in|on|of)?\s*(.*)$/i,
   );
   if (devMatch) {
-    return { intent: 'dev_server', slot: devMatch[1].trim(), needsProject: true };
+    return { intent: 'dev_server', slot: trimPoliteness(devMatch[1]), needsProject: true };
   }
 
   const testMatch = clean.match(
-    /^(?:please\s+)?(?:run|execute|start)?\s*(?:the\s+)?(?:unit\s+)?(?:tests?|test\s+suite|vitest|pytest)\s*(?:for|in|on|of)?\s*(.*)$/i,
+    /^(?:please\s+)?(?:run|execute|start)?\s*(?:the\s+)?(?:unit\s+)?(?:test\s+suite|tests?|vitest|pytest)\s*(?:for|in|on|of)?\s*(.*)$/i,
   );
   if (testMatch) {
-    return { intent: 'run_tests', slot: testMatch[1].trim(), needsProject: true };
+    return { intent: 'run_tests', slot: trimPoliteness(testMatch[1]), needsProject: true };
   }
 
   const gitStatusMatch = clean.match(
     /^(?:please\s+)?(?:check|show|run)?\s*(?:git\s+status|repo\s+status|status)\s*(?:for|in|on|of)?\s*(.*)$/i,
   );
   if (gitStatusMatch) {
-    return { intent: 'git_status', slot: gitStatusMatch[1].trim(), needsProject: false };
+    return { intent: 'git_status', slot: trimPoliteness(gitStatusMatch[1]), needsProject: false };
   }
 
   const installMatch = clean.match(
@@ -120,21 +124,21 @@ function extractIntentAndSlot(clean: string): {
       installMatch[1].trim().length > 0 ||
       low.startsWith('install'))
   ) {
-    return { intent: 'install_deps', slot: installMatch[1].trim(), needsProject: true };
+    return { intent: 'install_deps', slot: trimPoliteness(installMatch[1]), needsProject: true };
   }
 
   const buildMatch = clean.match(
     /^(?:please\s+)?(?:build|compile|bundle|bild)\s*(?:the\s+)?(?:project|app)?\s*(?:for|in|on|of)?\s*(.*)$/i,
   );
   if (buildMatch) {
-    return { intent: 'build_project', slot: buildMatch[1].trim(), needsProject: true };
+    return { intent: 'build_project', slot: trimPoliteness(buildMatch[1]), needsProject: true };
   }
 
   const lintMatch = clean.match(
     /^(?:please\s+)?(?:run|check)?\s*(?:lint|linter|eslint|typecheck)\s*(?:for|in|on|of)?\s*(.*)$/i,
   );
   if (lintMatch) {
-    return { intent: 'lint_project', slot: lintMatch[1].trim(), needsProject: true };
+    return { intent: 'lint_project', slot: trimPoliteness(lintMatch[1]), needsProject: true };
   }
 
   return { intent: null, slot: '', needsProject: false };
