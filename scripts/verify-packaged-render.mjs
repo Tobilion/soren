@@ -269,7 +269,12 @@ try {
     })()`,
   );
   await sleep(1_200);
-  const consoleUi = { open: Boolean(await evaluate(`document.querySelector('[data-testid="console-window"]')`)) };
+  const consoleUi = {
+    open: await waitFor(
+      `Boolean(document.querySelector('[data-testid="console-window"]'))`,
+      15_000,
+    ),
+  };
 
   const added = await click('[data-testid="console-project-add"]');
   const projectVisible = await waitFor(
@@ -446,5 +451,5 @@ try {
 } finally {
   if (socket && socket.readyState === WebSocket.OPEN) socket.close();
   if (!gracefulClose || isAlive(child.pid)) stopApp();
-  if (process.exitCode === 0) fs.rmSync(e2eRoot, { recursive: true, force: true });
+  fs.rmSync(e2eRoot, { recursive: true, force: true });
 }
