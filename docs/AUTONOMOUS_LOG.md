@@ -51,22 +51,26 @@ Ookla CLI bundling/license; Soren license and third-party notices before publish
 ### Still simulated carried forward
 `scripts/service-worker.mjs` (console/studyflash/storage placeholders until their real engines land), Stage A mocks outside Network, outage cause `unknown`, background-monitoring setting/tray indicator, hourly min/max/p95 downsampling backlog.
 
-## Phase 8 — verdict: PASS WITH NOTED RISKS
+## Phase 8 — verdict: PASS WITH NOTED RISKS (follow-up evidence, zero blockers)
 
-- Sub-steps committed locally: `91f2e86` (8a safety), `7cd2bde` (8b redaction), `186b9c4` (8c registry/picker), `1439f29` (8d matcher, AI off), `5fc97e5` (8e executor), `e5440fa` (8f checkpoints), `47ed795` (8g real ConsoleService), plus audit fixes `deaf725`, `b193704`, `74f44d4`.
-- Gates: lint 0, `npm test` 62 files / 244 tests, `npm run test:perf` 4/4.
-- Packaged proof: rebuilt installer, silent install, `verify:packaged` exit 0; Console window opens with zero failed resources, exceptions or console errors.
-- Demo: `RealConsoleService` on a throwaway temp project, "start the dev server for oja" → matched `dev_server`, engine `deterministic` (AI off), real `npm run dev` executed `ok:true`. No listening ports from the demo process.
-- Source untouched: original LPC `git status --short -- '*.js' '*.ts'` empty, HEAD c8723ebe.
-- Blocked commands throw `BlockedCommandError` before spawn; checkpoint restored on throwaway repo; non-git folders refused and documented.
+- History rewrite: only `origin/main..HEAD` was rewritten. The 11 unpushed commits are `fe361eb` (8a), `dec81b8` (8b), `e7172fc` (8c), `f23bad6` (8d), `46fa59b` (8e), `2efd45a` (8f), `76fe161` (8g), `e8cf3a4` (packaged verify), `297b463` (audit fixes), `a02659b` (test fix), `1d401ff` (docs). Follow-up commits: `b75810c` (real registry + main execution), `82702b2` (packaged Console proof), `7eef52d` (24 LPC rows), `bf0b865` (empty-registry no-match).
+- Fake-secret rewrite proof: `git grep` over every unpushed commit tree and the worktree finds no complete `xoxb-`, `ghp_`, `AKIA`, `glpat-` or `AIzaSy` token. Removed-token lines still appear in `git log -p` only as deletions relative to already-pushed `origin/main`; pushed history was not touched and `origin/main` remains `c85a099`.
+- Real registry/execution: Console projects now come from the native folder picker, are canonicalized (syntax + realpath + directory check) and persisted at Electron `userData/console/projects.json`. The renderer is sandboxed and has no `child_process`; `CONSOLE_RUN`/`CONSOLE_CANCEL`/`CONSOLE_RUN_EVENT` stream through typed main IPC. `MockConsoleService` remains only for browser preview and Node tests.
+- Packaged proof (`npm run verify:packaged`, exit 0): added `soren-e2e-app` through the picker hook, plan card appeared, dev server ran and streamed `soren-e2e-ready`; first PID 52988/port 63085 was gone after Stop; second PID 56804/port 64510 was gone after graceful quit; `Get-NetTCPConnection` showed only the 9333 harness CDP listener while running and `[]` after quit; zero failed resources, exceptions or console errors. One post-build launch timed out before exposing the CDP page (no Soren process or 9333 listener remained); the immediate retry produced this evidence.
+- Safety table: 17 obfuscated/case-varied dangerous commands classified, every blocked row throws `BlockedCommandError` and asserts `spawnFn` was never called (31 focused tests). Checkpoint proof: throwaway git repo checkpoint created and `restoreCheckpoint` restored the edited file.
+- LPC port: 24 of 516 active battery rows run deterministically (19 unique phrases), covering `run_project` -> `dev_server`, `run_tests`, and `git_status`. The remaining 492 are NOT RUN: 7 NLP-GATE unit rows (no Soren equivalent), 7 multi-intent rows, 72 how-to/knowledge-answer rows, and 406 rows for intents Soren does not implement or that need semantic ranking.
+- Service worker: no Console simulation remains in `scripts/service-worker.mjs`; it is the generic supervised-engine worker whose only simulated behaviour is the `SOREN_SERVICE_BOOT_MS` boot delay.
+- Gates after all changes: `npm run lint` 0; `npm test` 66 files / 284 tests; `npm run test:perf` 4/4; `npm run dist` succeeded; `npm run verify:packaged` exit 0.
+- Source untouched: original LPC repository HEAD `c8723ebe`, `git status --short -- '*.js' '*.ts'` empty.
 
 ### NOT RUN (Phase 8)
-1. Full LPC characterization suite (semantic matcher embedding model) — only an 11-case deterministic subset ported.
-2. Native folder-picker dialog click (OS UI) — manual: Console → register project → verify canonicalization.
-3. Real AI/Ollama path — off by default, not run.
-4. Real project discovery from LPC data dir — mock entries still used.
+1. Full semantic LPC characterization suite — 492/516 rows, reasons and counts above; the embedding model is not part of Soren.
+2. Native folder-picker OS dialog click — packaged verification uses the documented main-only `SOREN_E2E_PICK_FOLDER` launch hook; the dialog itself was not clicked.
+3. Real AI/Ollama path — AI remains opt-in and disabled by default.
+4. Real project discovery from the original LPC data directory — registry is picker-driven and persisted; no legacy data import.
+5. Checkpoint restore in a non-git folder — refused by policy, so no restore was attempted.
 
 ### Needs decision (Phase 8)
 - Non-git project folders: checkpoint refused (safest default); confirm if Tobi wants `git init` on registration.
 - Ollama endpoint/model and AI opt-in UX.
-- SM-2 divergences (Phase 9) deferred.
+- Whether to port the remaining 492 LPC rows (mostly intents outside Soren's scope) in a later phase.
