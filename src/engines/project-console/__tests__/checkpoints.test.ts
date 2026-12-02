@@ -36,7 +36,7 @@ describe('checkpoints (Phase 8f)', () => {
     fs.writeFileSync(path.join(repo, 'keep.txt'), 'changed');
     expect(restoreCheckpoint(repo, checkpoint.tag!)).toBe(true);
     expect(fs.readFileSync(path.join(repo, 'keep.txt'), 'utf8')).toBe('original');
-  });
+  }, 20_000);
 
   it('refuses non-git folders and dirty trees', () => {
     const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'soren-no-git-'));

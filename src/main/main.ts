@@ -14,6 +14,7 @@ import { app, BrowserWindow, dialog, Menu, powerMonitor, utilityProcess } from '
 import path from 'node:path';
 import { setElectronUserData, resolveAppDataPath } from '@/core/paths';
 import { REMINDER_ACTION_CHANNEL } from '@/contract/reminderAction';
+import { CONSOLE_RUN_EVENT } from '@/contract/consoleEngine';
 import { DND_CHANGED_CHANNEL } from '@/contract/dnd';
 import { REMINDER_SNOOZED_CHANNEL } from '@/contract/reminderAction';
 import {
@@ -25,7 +26,8 @@ import { createLifecycleCoordinator } from './lifecycle/shutdown';
 import { createServiceSupervisor, type ServiceChild } from './services/supervisor';
 import { createNetpulseStorage } from '@/engines/netpulse/storage';
 import { createNetworkEngineHandlers, readConsent } from './network/networkIpc';
-import { registerConsoleRegistryIpcHandlers } from './console/projectRegistry';
+import { createConsoleProjectStore } from '@/engines/project-console/projectRegistryStore';
+import { registerConsoleIpcHandlers } from './console/projectRegistry';
 import { runEngine } from '@/engines/netpulse/ooklaRunner';
 import {
   applyProbeTick,
@@ -151,7 +153,14 @@ app.whenReady().then(async () => {
   dndController = await createDndController(createElectronStorage(store));
   registerDndIpcHandlers(dndController);
 
-  registerConsoleRegistryIpcHandlers({ getWindow: () => mainWindow });
+  // Phase 8g: the persisted Console registry and every command run live in main.
+  // The renderer only sees folder-picker results and streamed run events.
+  registerConsoleIpcHandlers({
+    registry: createConsoleProjectStore(resolveAppDataPath('console/projects.json').resolved),
+    send: (event) => sendToRenderer(CONSOLE_RUN_EVENT, event),
+    getWindow: () => mainWindow,
+    lifecycle,
+  });
 
   // 7c: main persists outages/tests from the engine's tick stream; the engine
   // utility process persists individual samples to the same SQLite file.

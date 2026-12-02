@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sparkles, Terminal } from 'lucide-react';
 import type { CommandOutputLine, WindowProps } from '@/contract';
+import type { ConsoleProject } from '@/contract/consoleEngine';
 import { getLastConsoleHandoff } from '@/core/commands';
 import type { ConsoleCommandPlan, ConsoleInterpretation } from '@/core/commandMatcher';
 import { eventBus } from '@/core/eventBus';
@@ -33,7 +34,13 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
   const [running, setRunning] = React.useState(false);
   const [exitCode, setExitCode] = React.useState<number | null>(null);
   const [deniedMessage, setDeniedMessage] = React.useState<string | null>(null);
+  const [runError, setRunError] = React.useState<string | null>(null);
   const activeRunRef = React.useRef<ConsoleRunHandle | null>(null);
+
+  const [projects, setProjects] = React.useState<readonly ConsoleProject[]>([]);
+  const [projectsState, setProjectsState] = React.useState<'loading' | 'ready' | 'error'>('loading');
+  const [projectError, setProjectError] = React.useState<string | null>(null);
+  const [addingProject, setAddingProject] = React.useState(false);
 
   const [refreshTick, setRefreshTick] = React.useState(0);
 
@@ -50,6 +57,41 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
   React.useEffect(() => {
     void useServiceStatusStore.getState().hydrate();
   }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    void getServices()
+      .console.refreshProjects()
+      .then((res) => {
+        if (!active) return;
+        if (res.ok) {
+          setProjects(res.value);
+          setProjectsState('ready');
+          setProjectError(null);
+        } else {
+          setProjectsState('error');
+          setProjectError(res.error.message);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAddProject = async () => {
+    setAddingProject(true);
+    const res = await getServices().console.registerPickedProject();
+    setAddingProject(false);
+    if (!res.ok) {
+      setProjectError(res.error.message);
+      return;
+    }
+    if (res.value) {
+      setProjects([...getServices().console.getProjects()]);
+      setProjectsState('ready');
+      setProjectError(null);
+    }
+  };
 
   React.useEffect(() => {
     let active = true;
@@ -100,6 +142,7 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
       setInterpretation(null);
       return;
     }
+    setProjects([...getServices().console.getProjects()]);
     setInterpretation(res.value);
   };
 
@@ -108,6 +151,7 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     setLines([]);
     setExitCode(null);
     setDeniedMessage(null);
+    setRunError(null);
     setCommandLabel(plan.resolvedCommand);
     setRunning(true);
 
@@ -130,6 +174,8 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
       }
       if (!res.ok && res.error.code === 'DENIED') {
         setDeniedMessage(res.error.message);
+      } else if (!res.ok) {
+        setRunError(res.error.message);
       }
       setRunning(false);
       reloadHistory();
@@ -220,6 +266,44 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
             </button>
           </div>
         </div>
+
+        <div
+          data-testid="console-projects"
+          className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--terminal-muted)]"
+        >
+          <span className="uppercase tracking-wide">Projects</span>
+          {projectsState === 'loading' && <span>Loading…</span>}
+          {projects.map((project) => (
+            <span
+              key={project.id}
+              data-testid={`console-project-item-${project.id}`}
+              title={project.path}
+              className="px-2 py-0.5 rounded-[var(--radius-sm)] border border-[var(--terminal-border)] text-[var(--terminal-text)]"
+            >
+              {project.name}
+            </span>
+          ))}
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="console-project-add"
+            disabled={addingProject}
+            onClick={() => void handleAddProject()}
+          >
+            {addingProject ? 'Choosing…' : 'Add project…'}
+          </Button>
+          {projectError && (
+            <span role="alert" data-testid="console-project-error" className="text-[var(--ansi-red)]">
+              {projectError}
+            </span>
+          )}
+        </div>
+
+        {projectsState === 'ready' && projects.length === 0 && (
+          <p data-testid="console-no-projects" className="text-xs text-[var(--terminal-muted)]">
+            No projects registered. Add a folder to run commands.
+          </p>
+        )}
 
         <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
           {historyState === 'loading' ? (
@@ -323,6 +407,17 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
             </div>
           )}
 
+          {runError && (
+            <div
+              data-testid="console-run-error"
+              role="alert"
+              className="rounded-[var(--radius-md)] border border-[var(--ansi-red)] bg-[var(--danger-soft)] p-3 flex items-center justify-between gap-2 text-xs text-[var(--terminal-text)]"
+            >
+              <span>{runError}</span>
+              <Badge tone="danger">Error</Badge>
+            </div>
+          )}
+
           <OutputPanel
             lines={lines}
             running={running}
@@ -352,7 +447,9 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
             placeholder={
               engineBooting
                 ? 'Type now — your command is kept while Console starts'
-                : 'start the dev server for oja'
+                : projects[0]
+                  ? `start the dev server for ${projects[0].id}`
+                  : 'Add a project to get started'
             }
             aria-label="Console command input"
             data-testid="console-command-input"

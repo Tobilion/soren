@@ -199,7 +199,10 @@ function buildAmbiguous(
   };
 }
 
-export function interpretConsoleInput(rawInput: string): ConsoleInterpretation {
+export function interpretConsoleInput(
+  rawInput: string,
+  projects: readonly MockProjectEntry[] = MOCK_PROJECTS,
+): ConsoleInterpretation {
   const clean = rawInput.replace(/^>\s*/, '').trim();
   if (!clean) {
     return {
@@ -217,7 +220,7 @@ export function interpretConsoleInput(rawInput: string): ConsoleInterpretation {
   }
 
   if (looksLikeDirectShellCommand(clean)) {
-    const matchedProj = detectProjectInCommand(clean);
+    const matchedProj = detectProjectInCommand(clean, projects);
     const cleanLow = clean.toLowerCase().replace(/\s+/g, ' ');
     const hasShellMeta = /[;&|<>`]/.test(clean);
     const knownSafeScriptOwner = !hasShellMeta
@@ -232,14 +235,14 @@ export function interpretConsoleInput(rawInput: string): ConsoleInterpretation {
           ? matchedProj
           : !matchedProj &&
               ['npm run dev', 'npm run build', 'npm test', 'npm run lint', 'git status'].includes(cleanLow)
-            ? MOCK_PROJECTS.find((p) =>
+            ? projects.find((p) =>
                 [
                   p.scripts.dev.toLowerCase(),
                   p.scripts.build.toLowerCase(),
                   p.scripts.test.toLowerCase(),
                   p.scripts.lint.toLowerCase(),
                 ].includes(cleanLow),
-              ) ?? MOCK_PROJECTS[0]
+              ) ?? projects[0]
             : null)
       : null;
 
@@ -280,6 +283,12 @@ export function interpretConsoleInput(rawInput: string): ConsoleInterpretation {
   const { intent, slot, needsProject } = extractIntentAndSlot(clean);
   if (intent) {
     if (!slot) {
+      if (projects.length === 1) {
+        return {
+          status: 'matched',
+          plan: resolveIntentCommand(intent, projects[0]!, clean),
+        };
+      }
       if (!needsProject && intent === 'git_status') {
         return {
           status: 'matched',
@@ -294,10 +303,10 @@ export function interpretConsoleInput(rawInput: string): ConsoleInterpretation {
           }),
         };
       }
-      return buildAmbiguous(intent, clean, 'Which project should I run this in?', MOCK_PROJECTS);
+      return buildAmbiguous(intent, clean, 'Which project should I run this in?', projects);
     }
 
-    const res = resolveProjectSlot(slot);
+    const res = resolveProjectSlot(slot, projects);
     if (res.project) {
       return {
         status: 'matched',
@@ -318,7 +327,7 @@ export function interpretConsoleInput(rawInput: string): ConsoleInterpretation {
       intent,
       clean,
       `Project "${slot}" was not recognized. Pick a project:`,
-      MOCK_PROJECTS,
+      projects,
     );
   }
 

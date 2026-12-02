@@ -11,7 +11,8 @@ import { interpretConsoleInput, type ConsoleCommandPlan, type ConsoleInterpretat
 import { classifyCommandRisk } from '@/core/safety';
 import { STORAGE_KEYS } from '@/core/storage';
 import { getMockControls } from '@/services/mockControls/mockControls.store';
-import { MOCK_PROJECTS, type MockProjectEntry } from '@/services/projects/projects.mock';
+import { MOCK_PROJECTS } from '@/services/projects/projects.mock';
+import type { ConsoleProject } from '@/contract/consoleEngine';
 import type {
   ConsoleCheckpoint,
   ConsoleHistoryEntry,
@@ -146,8 +147,20 @@ export class MockConsoleService implements ConsoleService {
     this.getStorage = getStorage;
   }
 
-  getProjects(): readonly MockProjectEntry[] {
-    return MOCK_PROJECTS;
+  getProjects(): readonly ConsoleProject[] {
+    return MOCK_PROJECTS.map((project) => ({ ...project, path: '' }));
+  }
+
+  async refreshProjects(): Promise<Result<readonly ConsoleProject[]>> {
+    return ok(this.getProjects());
+  }
+
+  async registerPickedProject(): Promise<Result<ConsoleProject | null>> {
+    return ok(null);
+  }
+
+  async removeProject(): Promise<Result<void>> {
+    return err({ code: 'NOT_FOUND', message: 'Mock projects cannot be removed.', retryable: false });
   }
 
   async interpret(text: string): Promise<Result<ConsoleInterpretation>> {

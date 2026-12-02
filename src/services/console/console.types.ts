@@ -4,12 +4,12 @@ import type {
   CommandRiskLevel,
   Result,
 } from '@/contract';
+import type { ConsoleProject } from '@/contract/consoleEngine';
 import type {
   ConsoleCommandPlan,
   ConsoleIntent,
   ConsoleInterpretation,
 } from '@/core/commandMatcher';
-import type { MockProjectEntry } from '@/services/projects/projects.mock';
 
 export interface ConsoleCheckpoint {
   id: string;
@@ -45,7 +45,10 @@ export interface ConsoleService {
   interpret(text: string): Promise<Result<ConsoleInterpretation>>;
   run(plan: ConsoleCommandPlan, onEvent?: (ev: ConsoleRunEvent) => void): ConsoleRunHandle;
   createCheckpoint(project: string): Promise<Result<ConsoleCheckpoint>>;
-  getProjects(): readonly MockProjectEntry[];
+  getProjects(): readonly ConsoleProject[];
+  refreshProjects(): Promise<Result<readonly ConsoleProject[]>>;
+  registerPickedProject(): Promise<Result<ConsoleProject | null>>;
+  removeProject(id: string): Promise<Result<void>>;
   getHistory(): Promise<Result<ConsoleHistoryEntry[]>>;
   togglePinHistory(id: string): Promise<Result<ConsoleHistoryEntry[]>>;
   clearHistory(): Promise<Result<void>>;

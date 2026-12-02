@@ -55,7 +55,7 @@ function buildDefaultServices(): SorenServices {
     networkPulse: network,
     command: new MockCommandService(),
     console: hasMainBridge
-      ? new RealConsoleService()
+      ? new RealConsoleService(window.soren)
       : new MockConsoleService(getActiveStorage),
     notesQuick: new MockNotesQuickService(getActiveStorage),
     notes: new MockNotesService(getActiveStorage),

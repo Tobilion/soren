@@ -50,7 +50,10 @@ export function levenshtein(a: string, b: string): number {
   return dp[n];
 }
 
-export function resolveProjectSlot(rawSlot: string): ProjectResolution {
+export function resolveProjectSlot(
+  rawSlot: string,
+  projects: readonly MockProjectEntry[] = MOCK_PROJECTS,
+): ProjectResolution {
   const clean = rawSlot
     .trim()
     .toLowerCase()
@@ -61,7 +64,7 @@ export function resolveProjectSlot(rawSlot: string): ProjectResolution {
     return { project: null, ambiguous: [] };
   }
 
-  for (const p of MOCK_PROJECTS) {
+  for (const p of projects) {
     if (
       p.id.toLowerCase() === clean ||
       p.name.toLowerCase() === clean ||
@@ -71,7 +74,7 @@ export function resolveProjectSlot(rawSlot: string): ProjectResolution {
     }
   }
 
-  const substringHits = MOCK_PROJECTS.filter(
+  const substringHits = projects.filter(
     (p) =>
       p.id.toLowerCase().includes(clean) ||
       p.name.toLowerCase().includes(clean) ||
@@ -85,7 +88,7 @@ export function resolveProjectSlot(rawSlot: string): ProjectResolution {
   }
 
   const scored: Array<{ entry: MockProjectEntry; dist: number }> = [];
-  for (const p of MOCK_PROJECTS) {
+  for (const p of projects) {
     const keys = [p.id.toLowerCase(), p.name.toLowerCase(), ...p.aliases];
     let bestDist = Infinity;
     for (const key of keys) {
@@ -115,9 +118,12 @@ export function resolveProjectSlot(rawSlot: string): ProjectResolution {
   return { project: null, ambiguous: [] };
 }
 
-export function detectProjectInCommand(clean: string): MockProjectEntry | null {
+export function detectProjectInCommand(
+  clean: string,
+  projects: readonly MockProjectEntry[] = MOCK_PROJECTS,
+): MockProjectEntry | null {
   const low = clean.toLowerCase();
-  for (const p of MOCK_PROJECTS) {
+  for (const p of projects) {
     const tokens = [p.id.toLowerCase(), p.name.toLowerCase(), ...p.aliases];
     if (
       tokens.some((t) =>
