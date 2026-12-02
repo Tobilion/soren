@@ -223,6 +223,16 @@ export function interpretConsoleInput(
     };
   }
 
+  if (projects.length === 0) {
+    return {
+      status: 'no-match',
+      rawInput: clean,
+      message: 'No projects are registered. Add a project folder before running commands.',
+      suggestions: [],
+      aiHelperStatus: 'not-configured',
+    };
+  }
+
   if (looksLikeDirectShellCommand(clean)) {
     const matchedProj = detectProjectInCommand(clean, projects);
     const cleanLow = clean.toLowerCase().replace(/\s+/g, ' ');

@@ -47,4 +47,10 @@ describe('deterministic matcher port (Phase 8d)', () => {
     expect(ai).toHaveBeenCalledTimes(1);
     expect(result.engine).toBe('ai');
   });
+
+  it('does not invent a project when the registry is empty', async () => {
+    const result = await matchConsoleInput('git status', { projects: [] });
+    expect(result.status).toBe('no-match');
+    expect(result.engine).toBe('none');
+  });
 });
