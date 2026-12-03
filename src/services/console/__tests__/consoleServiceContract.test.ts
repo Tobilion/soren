@@ -8,6 +8,7 @@ import {
   CONSOLE_CANCEL,
   CONSOLE_CHECKPOINT,
   CONSOLE_PICK_FOLDER,
+  CONSOLE_PREFLIGHT,
   CONSOLE_PROJECT_REGISTER,
   CONSOLE_PROJECT_REMOVE,
   CONSOLE_PROJECTS_LIST,
@@ -23,6 +24,10 @@ import type { ConsoleService } from '@/services/console/console.types';
 async function assertContract(service: ConsoleService): Promise<void> {
   const interpreted = await service.interpret('git status');
   expect(interpreted.ok).toBe(true);
+  if (interpreted.ok && interpreted.value.status === 'matched') {
+    const preflight = await service.preflight(interpreted.value.plan);
+    expect(preflight.ok).toBe(true);
+  }
   expect(service.getProjects().length).toBeGreaterThan(0);
   expect((await service.refreshProjects()).ok).toBe(true);
   expect((await service.getHistory()).ok).toBe(true);
@@ -38,6 +43,7 @@ function fakeTransport(project: ConsoleProject): ConsoleTransport {
       if (channel === CONSOLE_PICK_FOLDER) return { canceled: true, path: null } as T;
       if (channel === CONSOLE_PROJECT_REGISTER) return { ok: false, message: 'canceled' } as T;
       if (channel === CONSOLE_PROJECT_REMOVE) return { ok: false } as T;
+      if (channel === CONSOLE_PREFLIGHT) return { ok: true, cwd: project.path } as T;
       if (channel === CONSOLE_CHECKPOINT) {
         return {
           ok: true,

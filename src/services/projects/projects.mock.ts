@@ -3,6 +3,8 @@ export interface MockProjectEntry {
   name: string;
   stack: string;
   localPathHint: string;
+  /** Absolute registered path. Mock entries leave this unset and fall back to the hint. */
+  path?: string;
   devCommand: string;
   aliases: string[];
   scripts: {

@@ -48,7 +48,6 @@ function resolveIntentCommand(
   rawInput: string,
   fuzzyFrom?: string,
 ): ConsoleCommandPlan {
-  const prefix = `cd ~/${project.localPathHint} && `;
   const cmdMap: Record<Exclude<ConsoleIntent, 'raw_command'>, string> = {
     dev_server: project.scripts.dev,
     run_tests: project.scripts.test,
@@ -67,10 +66,10 @@ function resolveIntentCommand(
   };
   const key = intent === 'raw_command' ? 'dev_server' : intent;
   const script = cmdMap[key];
-  const resolved = `${prefix}${script}`;
   return buildConsolePlan({
     rawCommand: rawInput,
-    resolvedCommand: resolved,
+    resolvedCommand: script,
+    cwd: projectCwd(project),
     project: project.id,
     intent: key,
     summary: labelMap[key],
@@ -79,6 +78,10 @@ function resolveIntentCommand(
     fuzzyCorrectedFrom: fuzzyFrom,
     fromKnownProjectScript: key !== 'install_deps',
   });
+}
+
+function projectCwd(project: MockProjectEntry): string {
+  return project.path && project.path.trim().length > 0 ? project.path : project.localPathHint;
 }
 
 function trimPoliteness(value: string): string {
@@ -260,7 +263,8 @@ export function interpretConsoleInput(
             : null)
       : null;
 
-    const project = matchedProj?.id ?? knownSafeScriptOwner?.id ?? 'oja';
+    const projectEntry = matchedProj ?? knownSafeScriptOwner ?? projects[0]!;
+    const project = projectEntry.id;
     const fromKnownProjectScript = knownSafeScriptOwner !== null;
     const safety = classifyCommandRisk(clean, { fromKnownProjectScript });
     const intent: ConsoleIntent = /^git\s+status\b/i.test(clean)
@@ -280,6 +284,7 @@ export function interpretConsoleInput(
       plan: buildConsolePlan({
         rawCommand: clean,
         resolvedCommand: clean,
+        cwd: projectCwd(projectEntry),
         project,
         intent,
         fromKnownProjectScript,
@@ -304,16 +309,18 @@ export function interpretConsoleInput(
         };
       }
       if (!needsProject && intent === 'git_status') {
+        const defaultProject = projects.find((p) => p.id === 'oja') ?? projects[0]!;
         return {
           status: 'matched',
           plan: buildConsolePlan({
             rawCommand: clean,
             resolvedCommand: 'git status',
-            project: 'oja',
+            cwd: projectCwd(defaultProject),
+            project: defaultProject.id,
             intent: 'git_status',
             fromKnownProjectScript: true,
-            summary: 'Check git status in oja',
-            explanation: 'Matched git_status intent defaulting to active workspace project oja.',
+            summary: `Check git status in ${defaultProject.id}`,
+            explanation: `Matched git_status intent defaulting to ${defaultProject.id}.`,
           }),
         };
       }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldAlert, ShieldBan } from 'lucide-react';
+import { FolderOpen, ShieldAlert, ShieldBan } from 'lucide-react';
 import type { ConsoleCommandPlan } from '@/core/commandMatcher';
 import { cn } from '@/lib/utils';
 import { Badge, Button, Dialog } from '@/ui/primitives';
@@ -9,6 +9,19 @@ export interface RiskPlanCardProps {
   running: boolean;
   onRun: (plan: ConsoleCommandPlan) => void;
   onCancel: () => void;
+}
+
+function CwdRow({ cwd }: { cwd: string }): React.ReactElement {
+  return (
+    <div
+      data-testid="console-plan-cwd"
+      className="flex items-start gap-1.5 text-xs text-[var(--terminal-muted)]"
+    >
+      <FolderOpen className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="shrink-0">Runs in</span>
+      <code className="text-[var(--terminal-text)] break-all">{cwd}</code>
+    </div>
+  );
 }
 
 export function RiskPlanCard({
@@ -38,6 +51,7 @@ export function RiskPlanCard({
               </code>
             </div>
             <p className="text-xs text-[var(--ansi-red)]">{plan.reason}</p>
+            <CwdRow cwd={plan.cwd} />
           </div>
           <Badge tone="danger">Risk: Blocked</Badge>
         </div>
@@ -69,6 +83,7 @@ export function RiskPlanCard({
               A checkpoint will be created first.
             </p>
             <p className="text-xs text-[var(--terminal-muted)]">{plan.reason}</p>
+            <CwdRow cwd={plan.cwd} />
           </div>
           <Badge tone="warn">Risk: High</Badge>
         </div>
@@ -123,6 +138,7 @@ export function RiskPlanCard({
               </span>
             )}
           </div>
+          <CwdRow cwd={plan.cwd} />
         </div>
 
         <Badge tone={plan.risk === 'low' ? 'ok' : 'warn'}>
@@ -183,6 +199,7 @@ export function RiskPlanCard({
         description={plan.reason}
       >
         <div className="space-y-3">
+          <CwdRow cwd={plan.cwd} />
           <pre
             className={cn(
               'font-mono-code text-xs p-2.5 rounded-[var(--radius-sm)]',

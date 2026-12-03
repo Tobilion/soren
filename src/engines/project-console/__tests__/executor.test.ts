@@ -64,6 +64,26 @@ describe('console executor (Phase 8e)', () => {
     expect(result.output).toBe('abcde');
   });
 
+  it('keeps the signed Node/libuv errno when spawn fails', async () => {
+    const child = fakeChild();
+    const handle = executePlan('npm run dev', {
+      cwd: '.',
+      spawnFn: () => {
+        queueMicrotask(() => {
+          child.emit(
+            'error',
+            Object.assign(new Error('spawn npm ENOENT'), { errno: -4058, code: 'ENOENT' }),
+          );
+        });
+        return child;
+      },
+    });
+    const result = await handle.done;
+    expect(result.ok).toBe(false);
+    expect(result.exitCode).toBe(-4058);
+    expect(result.error).toContain('ENOENT');
+  });
+
   it('parses argv without shell metacharacter interpretation', () => {
     expect(toArgv('git commit -m "wip message"')).toEqual(['git', 'commit', '-m', 'wip message']);
   });

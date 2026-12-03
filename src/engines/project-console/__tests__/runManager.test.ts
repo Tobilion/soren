@@ -26,6 +26,10 @@ describe('console run manager (Phase 8e)', () => {
     expect(started.ok).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    expect(execute).toHaveBeenCalledWith(
+      'npm run dev',
+      expect.objectContaining({ cwd: '/tmp/project' }),
+    );
     expect(events.filter((event) => event.type === 'line').map((event) => event.text)).toEqual([
       'first',
       '',

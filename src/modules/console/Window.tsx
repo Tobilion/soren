@@ -1,7 +1,7 @@
 import React from 'react';
 import { Sparkles, Terminal } from 'lucide-react';
 import type { CommandOutputLine, WindowProps } from '@/contract';
-import type { ConsoleProject } from '@/contract/consoleEngine';
+import type { ConsolePreflightResult, ConsoleProject } from '@/contract/consoleEngine';
 import { getLastConsoleHandoff } from '@/core/commands';
 import type { ConsoleCommandPlan, ConsoleInterpretation } from '@/core/commandMatcher';
 import { eventBus } from '@/core/eventBus';
@@ -13,6 +13,17 @@ import { HistorySidebar } from './HistorySidebar';
 import { OutputPanel } from './OutputPanel';
 import { RiskPlanCard } from './RiskPlanCard';
 import { setActiveConsoleRun } from './consoleRuntime';
+
+type PreflightFailure = Extract<ConsolePreflightResult, { ok: false }>;
+
+function joinSubfolder(base: string, child: string): string {
+  const separator = base.includes('\\') ? '\\' : '/';
+  return `${base.replace(/[\\/]+$/, '')}${separator}${child}`;
+}
+
+function subfolderLabel(subfolder: string): string {
+  return subfolder.split(/[\\/]/).pop() ?? subfolder;
+}
 
 export function ConsoleWindow(_props: WindowProps): React.ReactElement {
   const [input, setInput] = React.useState('');
@@ -35,6 +46,11 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
   const [exitCode, setExitCode] = React.useState<number | null>(null);
   const [deniedMessage, setDeniedMessage] = React.useState<string | null>(null);
   const [runError, setRunError] = React.useState<string | null>(null);
+  const [preflighting, setPreflighting] = React.useState(false);
+  const [preflightIssue, setPreflightIssue] = React.useState<{
+    plan: ConsoleCommandPlan;
+    result: PreflightFailure;
+  } | null>(null);
   const activeRunRef = React.useRef<ConsoleRunHandle | null>(null);
 
   const [projects, setProjects] = React.useState<readonly ConsoleProject[]>([]);
@@ -135,6 +151,7 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     setInterpreting(true);
     setInterpretError(null);
     setDeniedMessage(null);
+    setPreflightIssue(null);
     const res = await getServices().console.interpret(trimmed);
     setInterpreting(false);
     if (!res.ok) {
@@ -146,7 +163,7 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     setInterpretation(res.value);
   };
 
-  const handleRunPlan = (plan: ConsoleCommandPlan) => {
+  const startRun = (plan: ConsoleCommandPlan) => {
     activeRunRef.current?.cancel();
     setLines([]);
     setExitCode(null);
@@ -161,7 +178,7 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
       } else if (ev.type === 'done') {
         setExitCode(ev.exitCode);
       } else if (ev.type === 'error') {
-        setExitCode(1);
+        setExitCode(ev.exitCode ?? 1);
       }
     });
 
@@ -180,6 +197,32 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
       setRunning(false);
       reloadHistory();
     });
+  };
+
+  const handleRunPlan = async (plan: ConsoleCommandPlan) => {
+    setPreflightIssue(null);
+    setPreflighting(true);
+    const result = await getServices().console.preflight(plan);
+    setPreflighting(false);
+    if (!result.ok) {
+      setRunError(result.error.message);
+      return;
+    }
+    if (!result.value.ok) {
+      setPreflightIssue({ plan, result: result.value });
+      return;
+    }
+    startRun({ ...plan, cwd: result.value.cwd });
+  };
+
+  const handleRunInSubfolder = (subfolder: string) => {
+    if (!preflightIssue) return;
+    const plan = {
+      ...preflightIssue.plan,
+      cwd: joinSubfolder(preflightIssue.plan.cwd, subfolder),
+    };
+    setPreflightIssue(null);
+    startRun(plan);
   };
 
   const handleStop = () => {
@@ -333,7 +376,7 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
             <RiskPlanCard
               key={interpretation.plan.id}
               plan={interpretation.plan}
-              running={running}
+              running={running || preflighting}
               onRun={handleRunPlan}
               onCancel={() => setInterpretation(null)}
             />
@@ -395,6 +438,37 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
               illustration={<Terminal className="w-8 h-8 text-[var(--terminal-muted)]" />}
             />
           ) : null}
+
+          {preflightIssue && (
+            <div
+              data-testid="console-preflight-card"
+              role="alert"
+              className="rounded-[var(--radius-md)] border border-[var(--ansi-amber)] bg-[var(--warn-soft)] p-3 space-y-2 text-xs text-[var(--terminal-text)]"
+            >
+              <p>{preflightIssue.result.message}</p>
+              {preflightIssue.result.subfolders.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[var(--terminal-muted)]">Run from:</span>
+                  {preflightIssue.result.subfolders.map((subfolder) => (
+                    <Button
+                      key={subfolder}
+                      size="sm"
+                      variant="secondary"
+                      data-testid={`console-preflight-subfolder-${subfolderLabel(subfolder)}`}
+                      onClick={() => handleRunInSubfolder(subfolder)}
+                    >
+                      {subfolderLabel(subfolder)}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <div className="flex justify-end">
+                <Button size="sm" variant="ghost" onClick={() => setPreflightIssue(null)}>
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+          )}
 
           {deniedMessage && (
             <div

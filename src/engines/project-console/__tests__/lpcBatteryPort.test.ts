@@ -127,9 +127,19 @@ describe('LPC matcher battery port (Phase 8d)', () => {
       if (result.status !== 'matched') continue;
       expect(result.plan.intent, label).toBe(testCase.intent);
       expect(result.plan.project, label).toBe(PROJECT.id);
-      expect(result.plan.resolvedCommand, label).toBe(
-        `cd ~/${PROJECT.localPathHint} && ${testCase.resolved}`,
-      );
+      expect(result.plan.cwd, label).toBe(PROJECT.localPathHint);
+      expect(result.plan.resolvedCommand, label).toBe(testCase.resolved);
+      expect(result.plan.resolvedCommand, label).not.toContain('cd ~/');
     }
+  });
+
+  it('shows the registered absolute cwd and a real command, never a fake cd prefix', async () => {
+    const registered = { ...PROJECT, path: 'C:/Projects/netpulse' };
+    const result = await matchConsoleInput('run the site', { projects: [registered] });
+    expect(result.status).toBe('matched');
+    if (result.status !== 'matched') return;
+    expect(result.plan.cwd).toBe('C:/Projects/netpulse');
+    expect(result.plan.resolvedCommand).toBe('npm run dev');
+    expect(result.plan.resolvedCommand).not.toContain('cd ');
   });
 });

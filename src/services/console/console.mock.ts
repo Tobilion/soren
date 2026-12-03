@@ -12,7 +12,7 @@ import { classifyCommandRisk } from '@/core/safety';
 import { STORAGE_KEYS } from '@/core/storage';
 import { getMockControls } from '@/services/mockControls/mockControls.store';
 import { MOCK_PROJECTS } from '@/services/projects/projects.mock';
-import type { ConsoleProject } from '@/contract/consoleEngine';
+import type { ConsolePreflightResult, ConsoleProject } from '@/contract/consoleEngine';
 import type {
   ConsoleCheckpoint,
   ConsoleHistoryEntry,
@@ -37,7 +37,7 @@ const SEED_HISTORY: ConsoleHistoryEntry[] = [
   {
     id: 'hist-seed-2',
     rawInput: 'npm run build',
-    resolvedCommand: 'cd ~/Projects/oja && npm run build',
+    resolvedCommand: 'npm run build',
     project: 'oja',
     risk: 'low',
     intent: 'build_project',
@@ -61,7 +61,7 @@ const SEED_HISTORY: ConsoleHistoryEntry[] = [
   {
     id: 'hist-seed-4',
     rawInput: 'python main.py',
-    resolvedCommand: 'cd ~/Projects/netpulse && python main.py',
+    resolvedCommand: 'python main.py',
     project: 'netpulse',
     risk: 'medium',
     intent: 'dev_server',
@@ -175,6 +175,10 @@ export class MockConsoleService implements ConsoleService {
       });
     }
     return ok(interpretConsoleInput(text));
+  }
+
+  async preflight(plan: ConsoleCommandPlan): Promise<Result<ConsolePreflightResult>> {
+    return ok({ ok: true, cwd: plan.cwd });
   }
 
   async createCheckpoint(project: string): Promise<Result<ConsoleCheckpoint>> {

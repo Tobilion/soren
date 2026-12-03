@@ -74,7 +74,7 @@ export function createConsoleRunManager(options: ConsoleRunManagerOptions): Cons
         runs.delete(runId);
         cancelled.delete(runId);
         if (result.error) {
-          options.send({ runId, type: 'error', message: result.error });
+          options.send({ runId, type: 'error', message: result.error, exitCode: result.exitCode });
           return;
         }
         options.send({ runId, type: 'done', exitCode: result.exitCode });

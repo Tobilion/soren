@@ -19,6 +19,7 @@ describe('Console DENIED stub swap (perf suite)', () => {
   it('supports ConsoleService DENIED stub swap via setServices and renders blocked state', async () => {
     const deniedStub: ConsoleService = {
       interpret: async (text) => ok(interpretConsoleInput(text)),
+      preflight: async (plan) => ok({ ok: true, cwd: plan.cwd }),
       run: (_plan, onEvent) => {
         onEvent?.({ type: 'error', message: 'Denied by stub policy' });
         return {

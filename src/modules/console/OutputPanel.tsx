@@ -4,6 +4,7 @@ import type { CommandOutputLine } from '@/contract';
 import { cn } from '@/lib/utils';
 import { Badge, Button, pushToast } from '@/ui/primitives';
 import { parseAnsiSegments, stripAnsiCodes, type AnsiTone } from './logic/ansi';
+import { describeExitCode } from './logic/exitCodes';
 import { redact } from './logic/redact';
 
 export interface OutputPanelProps {
@@ -36,11 +37,12 @@ export function OutputPanel({
 }: OutputPanelProps): React.ReactElement | null {
   const [collapsed, setCollapsed] = React.useState(false);
 
-  if (lines.length === 0 && !running) {
+  if (lines.length === 0 && !running && exitCode === null) {
     return null;
   }
 
   const plainText = lines.map((l) => stripAnsiCodes(l.text)).join('\n');
+  const exit = exitCode !== null ? describeExitCode(exitCode) : null;
 
   const handleCopy = async (shouldRedact: boolean) => {
     const text = shouldRedact ? redact(plainText) : plainText;
@@ -70,9 +72,13 @@ export function OutputPanel({
             <Badge tone="accent" data-testid="console-running-badge">
               Running
             </Badge>
-          ) : exitCode !== null ? (
-            <Badge tone={exitCode === 0 ? 'ok' : 'warn'} data-testid="console-exit-badge">
-              exit {exitCode}
+          ) : exit ? (
+            <Badge
+              tone={exit.tone}
+              data-testid="console-exit-badge"
+              title={exit.detail}
+            >
+              Exit {exit.signed} · {exit.label}
             </Badge>
           ) : null}
         </div>
@@ -120,6 +126,15 @@ export function OutputPanel({
           </Button>
         </div>
       </div>
+
+      {exit && exit.code !== 0 && (
+        <p
+          data-testid="console-exit-detail"
+          className="px-3 py-2 text-xs text-[var(--terminal-muted)] border-b border-[var(--terminal-border)]"
+        >
+          {exit.detail}
+        </p>
+      )}
 
       {!collapsed && (
         <div className="max-h-52 overflow-y-auto p-3 space-y-1 text-xs leading-relaxed">

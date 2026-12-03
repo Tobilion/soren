@@ -8,6 +8,7 @@ import {
   CONSOLE_CANCEL,
   CONSOLE_CHECKPOINT,
   CONSOLE_PICK_FOLDER,
+  CONSOLE_PREFLIGHT,
   CONSOLE_PROJECT_REGISTER,
   CONSOLE_PROJECT_REMOVE,
   CONSOLE_PROJECTS_LIST,
@@ -16,6 +17,7 @@ import {
 } from '@/contract/consoleEngine';
 import { classifyCommandRisk } from '@/core/safety';
 import { createCheckpoint } from '@/engines/project-console/checkpoints';
+import { preflightNpmCommand } from '@/engines/project-console/preflight';
 import { createConsoleRunManager, type ConsoleRunManager } from '@/engines/project-console/runManager';
 import type { ConsoleProjectStore } from '@/engines/project-console/projectRegistryStore';
 import { registerIpcHandlers } from '../ipc/ipcMainBridge';
@@ -68,6 +70,19 @@ export function registerConsoleIpcHandlers(options: ConsoleIpcOptions): ConsoleI
       [CONSOLE_PROJECT_REMOVE]: (input) => ({
         ok: options.registry.remove((input as { id: string }).id),
       }),
+      [CONSOLE_PREFLIGHT]: (input) => {
+        const value = input as { project: string; command: string; cwd?: string };
+        const project = options.registry.find(value.project);
+        if (!project) {
+          return {
+            ok: false as const,
+            code: 'PROJECT_NOT_FOUND' as const,
+            message: 'Project is not registered.',
+            subfolders: [],
+          };
+        }
+        return preflightNpmCommand(project.path, value.command, value.cwd);
+      },
       [CONSOLE_CHECKPOINT]: (input) => {
         const project = options.registry.find((input as { project: string }).project);
         if (!project) return { ok: false as const, message: 'Project is not registered.' };
@@ -93,14 +108,16 @@ export function registerConsoleIpcHandlers(options: ConsoleIpcOptions): ConsoleI
         };
       },
       [CONSOLE_RUN]: (input) => {
-        const value = input as { project: string; command: string };
+        const value = input as { project: string; command: string; cwd?: string };
         const project = options.registry.find(value.project);
         if (!project) return { ok: false as const, message: 'Project is not registered.' };
-        // The matcher's resolved command includes a display-only `cd <project> &&`.
-        const command = value.command.replace(/^cd\s+\S+\s*&&\s*/i, '');
+        // Re-check npm's package.json requirement in main so a renderer bug
+        // cannot bypass the preflight; the check never executes the command.
+        const preflight = preflightNpmCommand(project.path, value.command, value.cwd);
+        if (!preflight.ok) return { ok: false as const, message: preflight.message };
         // High-risk commands require a verified local checkpoint first. Non-git
         // folders and dirty trees are refused rather than run without a restore point.
-        const decision = classifyCommandRisk(command);
+        const decision = classifyCommandRisk(value.command);
         if (decision.level === 'blocked') {
           return { ok: false as const, message: `Blocked command: ${decision.reason}` };
         }
@@ -113,7 +130,7 @@ export function registerConsoleIpcHandlers(options: ConsoleIpcOptions): ConsoleI
             };
           }
         }
-        const started = runManager.start(project.path, command);
+        const started = runManager.start(preflight.cwd, value.command);
         if (!started.ok) return { ok: false as const, message: started.message };
         return { ok: true as const, runId: started.runId };
       },

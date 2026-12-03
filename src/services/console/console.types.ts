@@ -4,7 +4,7 @@ import type {
   CommandRiskLevel,
   Result,
 } from '@/contract';
-import type { ConsoleProject } from '@/contract/consoleEngine';
+import type { ConsolePreflightResult, ConsoleProject } from '@/contract/consoleEngine';
 import type {
   ConsoleCommandPlan,
   ConsoleIntent,
@@ -34,7 +34,7 @@ export interface ConsoleHistoryEntry {
 export type ConsoleRunEvent =
   | { type: 'line'; line: CommandOutputLine }
   | { type: 'done'; exitCode: number }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string; exitCode?: number | null };
 
 export interface ConsoleRunHandle {
   cancel: () => void;
@@ -43,6 +43,7 @@ export interface ConsoleRunHandle {
 
 export interface ConsoleService {
   interpret(text: string): Promise<Result<ConsoleInterpretation>>;
+  preflight(plan: ConsoleCommandPlan): Promise<Result<ConsolePreflightResult>>;
   run(plan: ConsoleCommandPlan, onEvent?: (ev: ConsoleRunEvent) => void): ConsoleRunHandle;
   createCheckpoint(project: string): Promise<Result<ConsoleCheckpoint>>;
   getProjects(): readonly ConsoleProject[];

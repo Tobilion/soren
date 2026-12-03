@@ -22,6 +22,8 @@ export interface ConsoleCommandPlan extends CommandPlan {
   longRunning: boolean;
   safety: SafetyDecision;
   explanation: string;
+  /** Absolute folder the command runs in (the registered project root). */
+  cwd: string;
   fuzzyCorrectedFrom?: string;
 }
 
@@ -152,6 +154,7 @@ function riskSeverity(level: SafetyDecision['level']): number {
 export function buildConsolePlan(params: {
   rawCommand: string;
   resolvedCommand: string;
+  cwd: string;
   project: string;
   intent: ConsoleIntent;
   summary: string;
@@ -175,14 +178,15 @@ export function buildConsolePlan(params: {
     effectiveSafety.level === 'blocked'
       ? ['Rejected by Soren safety rules before execution']
       : effectiveSafety.level === 'high'
-        ? [`Create checkpoint in ${params.project}`, `Execute: ${params.resolvedCommand}`]
-        : [`Verify ${params.project} workspace root`, `Execute: ${params.resolvedCommand}`];
+        ? [`Create checkpoint in ${params.project}`, `Run in ${params.cwd}`, `Execute: ${params.resolvedCommand}`]
+        : [`Verify ${params.project} workspace root`, `Run in ${params.cwd}`, `Execute: ${params.resolvedCommand}`];
 
   return {
     id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     rawCommand: params.rawCommand,
     project: params.project,
     resolvedCommand: params.resolvedCommand,
+    cwd: params.cwd,
     risk: effectiveSafety.level,
     reason: effectiveSafety.reason,
     summary: params.summary,

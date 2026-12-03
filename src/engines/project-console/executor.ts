@@ -134,7 +134,10 @@ export function executePlan(rawCommand: string, options: ExecutorOptions): Execu
         if (child.pid) killProcessTree(child.pid, options.killTree);
         finish(null, `timeout after ${options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms`);
       }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-      child.on('error', (error) => finish(null, error.message));
+      child.on('error', (error) => {
+        const errno = (error as NodeJS.ErrnoException).errno;
+        finish(typeof errno === 'number' ? errno : null, error.message);
+      });
       child.on('close', (code) => finish(code, cancelled ? 'cancelled' : undefined));
     },
   );

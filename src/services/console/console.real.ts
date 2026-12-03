@@ -6,11 +6,13 @@ import {
   CONSOLE_CANCEL,
   CONSOLE_CHECKPOINT,
   CONSOLE_PICK_FOLDER,
+  CONSOLE_PREFLIGHT,
   CONSOLE_PROJECT_REGISTER,
   CONSOLE_PROJECT_REMOVE,
   CONSOLE_PROJECTS_LIST,
   CONSOLE_RUN,
   CONSOLE_RUN_EVENT,
+  type ConsolePreflightResult,
   type ConsoleProject,
   type ConsoleRunEventPayload,
 } from '@/contract/consoleEngine';
@@ -52,6 +54,23 @@ export class RealConsoleService implements ConsoleService {
     if (this.projects.length === 0) await this.refreshProjects();
     const result = await matchConsoleInput(text, { projects: this.projects });
     return ok(result);
+  }
+
+  async preflight(plan: ConsoleCommandPlan): Promise<Result<ConsolePreflightResult>> {
+    try {
+      const result = await this.transport.invoke<ConsolePreflightResult>(CONSOLE_PREFLIGHT, {
+        project: plan.project,
+        command: plan.resolvedCommand,
+        cwd: plan.cwd,
+      });
+      return ok(result);
+    } catch (error) {
+      return err({
+        code: 'UNKNOWN',
+        message: error instanceof Error ? error.message : String(error),
+        retryable: true,
+      });
+    }
   }
 
   getProjects(): readonly ConsoleProject[] {
@@ -166,6 +185,11 @@ export class RealConsoleService implements ConsoleService {
         return;
       }
       if (event.type === 'error') {
+        onEvent?.({
+          type: 'error',
+          message: event.message ?? 'Command failed.',
+          exitCode: event.exitCode ?? null,
+        });
         finish(err({ code: 'UNKNOWN', message: event.message ?? 'Command failed.', retryable: true }));
         return;
       }
@@ -194,6 +218,7 @@ export class RealConsoleService implements ConsoleService {
           planId: plan.id,
           project: plan.project,
           command: plan.resolvedCommand,
+          cwd: plan.cwd,
         });
         if (!started.ok) {
           finish(err({ code: 'INVALID', message: started.message, retryable: false }));

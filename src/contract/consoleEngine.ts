@@ -9,6 +9,7 @@ export const CONSOLE_PICK_FOLDER = 'console:pickFolder';
 export const CONSOLE_PROJECTS_LIST = 'console:projects:list';
 export const CONSOLE_PROJECT_REGISTER = 'console:projects:register';
 export const CONSOLE_PROJECT_REMOVE = 'console:projects:remove';
+export const CONSOLE_PREFLIGHT = 'console:preflight';
 export const CONSOLE_CHECKPOINT = 'console:checkpoint';
 export const CONSOLE_RUN = 'console:run';
 export const CONSOLE_CANCEL = 'console:cancel';
@@ -44,6 +45,20 @@ export const ConsoleRunEventSchema = z.object({
 });
 export type ConsoleRunEventPayload = z.infer<typeof ConsoleRunEventSchema>;
 
+export const ConsolePreflightResultSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    cwd: z.string().min(1),
+  }),
+  z.object({
+    ok: z.literal(false),
+    code: z.enum(['NO_PACKAGE_JSON', 'OUTSIDE_PROJECT', 'PROJECT_NOT_FOUND']),
+    message: z.string().min(1),
+    subfolders: z.array(z.string().min(1)),
+  }),
+]);
+export type ConsolePreflightResult = z.infer<typeof ConsolePreflightResultSchema>;
+
 declareChannel(CONSOLE_PICK_FOLDER, z.object({}), {
   response: z.object({ canceled: z.boolean(), path: z.string().nullable() }),
   permissions: ['fs.read'],
@@ -71,6 +86,20 @@ declareChannel(CONSOLE_PROJECT_REMOVE, z.object({ id: z.string().min(1) }), {
   purpose: 'Remove a project from the persisted Console registry.',
 });
 
+declareChannel(
+  CONSOLE_PREFLIGHT,
+  z.object({
+    project: z.string().min(1),
+    command: z.string().min(1),
+    cwd: z.string().min(1).optional(),
+  }),
+  {
+    response: ConsolePreflightResultSchema,
+    permissions: ['fs.read'],
+    purpose: 'Check npm package.json presence before a Console run; never executes anything.',
+  },
+);
+
 declareChannel(CONSOLE_CHECKPOINT, z.object({ project: z.string().min(1) }), {
   response: z.union([
     z.object({
@@ -94,6 +123,7 @@ declareChannel(
     planId: z.string().min(1),
     project: z.string().min(1),
     command: z.string().min(1),
+    cwd: z.string().min(1).optional(),
   }),
   {
     response: z.union([
