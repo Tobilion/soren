@@ -1,74 +1,68 @@
 import React from 'react';
-import { Sparkles, Terminal } from 'lucide-react';
-import type { CommandOutputLine, WindowProps } from '@/contract';
-import type { ConsolePreflightResult, ConsoleProject } from '@/contract/consoleEngine';
-import { getLastConsoleHandoff } from '@/core/commands';
-import type { ConsoleCommandPlan, ConsoleInterpretation } from '@/core/commandMatcher';
-import { eventBus } from '@/core/eventBus';
+import { Terminal } from 'lucide-react';
+import type { WindowProps } from '@/contract';
+import type { ConsoleProject } from '@/contract/consoleEngine';
 import { useServiceStatusStore } from '@/core/services/serviceStatusStore';
 import { getServices } from '@/services';
-import type { ConsoleHistoryEntry, ConsoleRunHandle } from '@/services/console/console.types';
+import type { ConsoleHistoryEntry } from '@/services/console/console.types';
+import { useThemeStore } from '@/shell/theme/themeStore';
+import { effectiveAnimationLevel } from '@/ui/motion';
 import { Badge, Button, EmptyState, ErrorState, Skeleton } from '@/ui/primitives';
-import { HistorySidebar } from './HistorySidebar';
-import { OutputPanel } from './OutputPanel';
-import { RiskPlanCard } from './RiskPlanCard';
-import { setActiveConsoleRun } from './consoleRuntime';
-
-type PreflightFailure = Extract<ConsolePreflightResult, { ok: false }>;
-
-function joinSubfolder(base: string, child: string): string {
-  const separator = base.includes('\\') ? '\\' : '/';
-  return `${base.replace(/[\\/]+$/, '')}${separator}${child}`;
-}
-
-function subfolderLabel(subfolder: string): string {
-  return subfolder.split(/[\\/]/).pop() ?? subfolder;
-}
+import { ChatComposer } from './ChatComposer';
+import { ChatSidebar } from './ChatSidebar';
+import { ChatThread } from './ChatThread';
+import { ConsoleHeader } from './ConsoleHeader';
+import {
+  findConversationWithMessage,
+  updateChatMessage,
+  type ConsoleChoiceOption,
+  type ConsoleChoicesMessage,
+} from './logic/chat';
+import { useConsoleConversations } from './useConsoleConversations';
+import { useConsoleHandoff } from './useConsoleHandoff';
+import { useConsoleRuns } from './useConsoleRuns';
 
 export function ConsoleWindow(_props: WindowProps): React.ReactElement {
   const [input, setInput] = React.useState('');
   const [history, setHistory] = React.useState<ConsoleHistoryEntry[]>([]);
   const [historyState, setHistoryState] = React.useState<'loading' | 'ready' | 'error'>('loading');
   const [historyError, setHistoryError] = React.useState<string | null>(null);
-
-  const [interpreting, setInterpreting] = React.useState(false);
-  const [interpretation, setInterpretation] = React.useState<ConsoleInterpretation | null>(null);
-  const [interpretError, setInterpretError] = React.useState<string | null>(null);
-
-  const [lines, setLines] = React.useState<CommandOutputLine[]>(() => {
-    const handoff = getLastConsoleHandoff();
-    return handoff ? handoff.outputLines.map((text) => ({ stream: 'stdout', text })) : [];
-  });
-  const [commandLabel, setCommandLabel] = React.useState<string | null>(() => {
-    return getLastConsoleHandoff()?.rawCommand ?? null;
-  });
-  const [running, setRunning] = React.useState(false);
-  const [exitCode, setExitCode] = React.useState<number | null>(null);
-  const [deniedMessage, setDeniedMessage] = React.useState<string | null>(null);
-  const [runError, setRunError] = React.useState<string | null>(null);
-  const [preflighting, setPreflighting] = React.useState(false);
-  const [preflightIssue, setPreflightIssue] = React.useState<{
-    plan: ConsoleCommandPlan;
-    result: PreflightFailure;
-  } | null>(null);
-  const activeRunRef = React.useRef<ConsoleRunHandle | null>(null);
+  const [historyTick, setHistoryTick] = React.useState(0);
 
   const [projects, setProjects] = React.useState<readonly ConsoleProject[]>([]);
   const [projectsState, setProjectsState] = React.useState<'loading' | 'ready' | 'error'>('loading');
   const [projectError, setProjectError] = React.useState<string | null>(null);
   const [addingProject, setAddingProject] = React.useState(false);
 
-  const [refreshTick, setRefreshTick] = React.useState(0);
+  const threadEndRef = React.useRef<HTMLDivElement | null>(null);
 
-  const consoleStatus = useServiceStatusStore((s) => s.statuses.find((x) => x.id === 'console'));
+  const animationSetting = useThemeStore((s) => s.settings.animation);
+  const animation = effectiveAnimationLevel(animationSetting);
+
+  const consoleStatus = useServiceStatusStore((s) =>
+    s.statuses.find((entry) => entry.id === 'console'),
+  );
   const retryConsole = useServiceStatusStore((s) => s.retry);
   const engineBooting =
     consoleStatus?.state === 'starting' || consoleStatus?.state === 'degraded';
   const engineFailed = consoleStatus?.state === 'failed';
 
-  const reloadHistory = React.useCallback(() => {
-    setRefreshTick((t) => t + 1);
-  }, []);
+  const conversations = useConsoleConversations();
+  const runs = useConsoleRuns({
+    conversationsRef: conversations.conversationsRef,
+    appendMessage: conversations.appendMessage,
+    mutateConversation: conversations.mutateConversation,
+    onRunFinished: () => setHistoryTick((tick) => tick + 1),
+  });
+  useConsoleHandoff({
+    chatState: conversations.chatState,
+    addConversation: conversations.addConversation,
+  });
+
+  const activeConversation =
+    conversations.conversations.find(
+      (conversation) => conversation.id === conversations.activeId,
+    ) ?? null;
 
   React.useEffect(() => {
     void useServiceStatusStore.getState().hydrate();
@@ -94,21 +88,6 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     };
   }, []);
 
-  const handleAddProject = async () => {
-    setAddingProject(true);
-    const res = await getServices().console.registerPickedProject();
-    setAddingProject(false);
-    if (!res.ok) {
-      setProjectError(res.error.message);
-      return;
-    }
-    if (res.value) {
-      setProjects([...getServices().console.getProjects()]);
-      setProjectsState('ready');
-      setProjectError(null);
-    }
-  };
-
   React.useEffect(() => {
     let active = true;
     void getServices()
@@ -127,106 +106,78 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     return () => {
       active = false;
     };
-  }, [refreshTick]);
+  }, [historyTick]);
 
   React.useEffect(() => {
-    return eventBus.on('console.openCommand', (payload) => {
-      setCommandLabel(payload.rawCommand);
-      setLines(payload.outputLines.map((text) => ({ stream: 'stdout', text })));
-      setInput(payload.rawCommand);
-    });
-  }, []);
+    threadEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [activeConversation?.messages.length, activeConversation?.messages]);
 
-  React.useEffect(() => {
-    return () => {
-      activeRunRef.current?.cancel();
-      activeRunRef.current = null;
-      setActiveConsoleRun(null);
-    };
-  }, []);
+  const sendText = React.useCallback(
+    (text: string, conversationOverride?: string) => {
+      const trimmed = text.trim();
+      if (!trimmed || runs.interpreting || runs.runningPlanId) return;
+      let conversationId = conversationOverride ?? conversations.activeId;
+      if (
+        !conversationId ||
+        !conversations.conversationsRef.current.some((item) => item.id === conversationId)
+      ) {
+        conversationId = conversations.newConversation();
+      }
+      if (!conversationOverride) setInput('');
+      void runs.send(conversationId, trimmed);
+    },
+    [conversations, runs],
+  );
 
-  const handleInterpret = async (text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    setInterpreting(true);
-    setInterpretError(null);
-    setDeniedMessage(null);
-    setPreflightIssue(null);
-    const res = await getServices().console.interpret(trimmed);
-    setInterpreting(false);
+  const handleChoice = React.useCallback(
+    (message: ConsoleChoicesMessage, option: ConsoleChoiceOption) => {
+      const conversation = findConversationWithMessage(
+        conversations.conversationsRef.current,
+        message.id,
+      );
+      if (!conversation) return;
+      conversations.mutateConversation(conversation.id, (current) =>
+        updateChatMessage(current, message.id, (entry) =>
+          entry.kind === 'choices'
+            ? { ...entry, options: [], text: `${entry.text} → ${option.label}` }
+            : entry,
+        ),
+      );
+      if (option.kind === 'suggestion') {
+        sendText(option.label, conversation.id);
+        return;
+      }
+      sendText(`${message.rawInput ?? ''} in ${option.id}`, conversation.id);
+    },
+    [conversations, sendText],
+  );
+
+  const { runSubfolder } = runs;
+  const handleRunSubfolder = React.useCallback(
+    (subfolder: string, plan?: Parameters<typeof runSubfolder>[2], planMessageId?: string) => {
+      if (!plan) return;
+      const conversation = planMessageId
+        ? findConversationWithMessage(conversations.conversations, planMessageId)
+        : activeConversation;
+      if (!conversation) return;
+      runSubfolder(conversation.id, planMessageId, plan, subfolder);
+    },
+    [activeConversation, conversations.conversations, runSubfolder],
+  );
+
+  const handleAddProject = async () => {
+    setAddingProject(true);
+    const res = await getServices().console.registerPickedProject();
+    setAddingProject(false);
     if (!res.ok) {
-      setInterpretError(res.error.message);
-      setInterpretation(null);
+      setProjectError(res.error.message);
       return;
     }
-    setProjects([...getServices().console.getProjects()]);
-    setInterpretation(res.value);
-  };
-
-  const startRun = (plan: ConsoleCommandPlan) => {
-    activeRunRef.current?.cancel();
-    setLines([]);
-    setExitCode(null);
-    setDeniedMessage(null);
-    setRunError(null);
-    setCommandLabel(plan.resolvedCommand);
-    setRunning(true);
-
-    const handle = getServices().console.run(plan, (ev) => {
-      if (ev.type === 'line') {
-        setLines((prev) => [...prev, ev.line]);
-      } else if (ev.type === 'done') {
-        setExitCode(ev.exitCode);
-      } else if (ev.type === 'error') {
-        setExitCode(ev.exitCode ?? 1);
-      }
-    });
-
-    activeRunRef.current = handle;
-    setActiveConsoleRun(handle);
-    void handle.done.then((res) => {
-      if (activeRunRef.current === handle) {
-        activeRunRef.current = null;
-        setActiveConsoleRun(null);
-      }
-      if (!res.ok && res.error.code === 'DENIED') {
-        setDeniedMessage(res.error.message);
-      } else if (!res.ok) {
-        setRunError(res.error.message);
-      }
-      setRunning(false);
-      reloadHistory();
-    });
-  };
-
-  const handleRunPlan = async (plan: ConsoleCommandPlan) => {
-    setPreflightIssue(null);
-    setPreflighting(true);
-    const result = await getServices().console.preflight(plan);
-    setPreflighting(false);
-    if (!result.ok) {
-      setRunError(result.error.message);
-      return;
+    if (res.value) {
+      setProjects([...getServices().console.getProjects()]);
+      setProjectsState('ready');
+      setProjectError(null);
     }
-    if (!result.value.ok) {
-      setPreflightIssue({ plan, result: result.value });
-      return;
-    }
-    startRun({ ...plan, cwd: result.value.cwd });
-  };
-
-  const handleRunInSubfolder = (subfolder: string) => {
-    if (!preflightIssue) return;
-    const plan = {
-      ...preflightIssue.plan,
-      cwd: joinSubfolder(preflightIssue.plan.cwd, subfolder),
-    };
-    setPreflightIssue(null);
-    startRun(plan);
-  };
-
-  const handleStop = () => {
-    activeRunRef.current?.cancel();
   };
 
   const handleTogglePin = async (id: string) => {
@@ -239,300 +190,138 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     setHistory([]);
   };
 
+  const suggestions = projects[0]
+    ? [
+        `start the dev server for ${projects[0].id}`,
+        `run tests in ${projects[0].id}`,
+        'git status',
+      ]
+    : [];
+
   return (
     <div
       data-testid="console-window"
-      className="h-full flex bg-[var(--surface-terminal)] text-[var(--terminal-text)] font-mono-code min-h-0 [--text:var(--terminal-text)] [--heading:var(--terminal-text)] [--text-muted:var(--terminal-muted)] [--surface:var(--surface-terminal)] [--surface-2:var(--chrome-terminal-hover)] [--border:var(--terminal-border)] [--border-strong:var(--terminal-border)]"
+      data-motion={animation}
+      className="h-full flex bg-[var(--surface)] text-[var(--text)] font-ui min-h-0"
     >
-      <HistorySidebar
-        entries={history}
-        loading={historyState === 'loading'}
-        onRerun={(cmd) => {
-          setInput(cmd);
-          void handleInterpret(cmd);
+      <ChatSidebar
+        conversations={conversations.conversations}
+        activeId={conversations.activeId}
+        loading={conversations.chatState === 'loading'}
+        history={history}
+        historyLoading={historyState === 'loading'}
+        onNew={() => {
+          conversations.newConversation();
+          setInput('');
         }}
-        onTogglePin={(id) => void handleTogglePin(id)}
-        onClear={() => void handleClearHistory()}
+        onSelect={conversations.setActiveId}
+        onRename={conversations.renameConversation}
+        onDelete={conversations.deleteConversation}
+        onRerunHistory={(command) => sendText(command)}
+        onTogglePinHistory={(id) => void handleTogglePin(id)}
+        onClearHistory={() => void handleClearHistory()}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col min-h-0 p-5 gap-3.5">
-        {engineBooting && (
-          <div
-            role="status"
-            data-testid="console-engine-starting"
-            className="rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--chrome-terminal-hover)]/35 p-2.5 space-y-1.5"
-          >
-            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--terminal-text)]">
-              <span>Starting Project Console…</span>
-              <span className="text-[var(--terminal-muted)]">{consoleStatus?.detail ?? ''}</span>
-            </div>
-            <div className="h-1 rounded bg-[var(--chrome-terminal-hover)] overflow-hidden">
-              <div className="h-1 w-2/5 rounded bg-[var(--accent)] animate-pulse" />
-            </div>
-          </div>
-        )}
-        {engineFailed && (
-          <div
-            role="alert"
-            data-testid="console-engine-failed"
-            className="rounded-[var(--radius-md)] border border-[var(--ansi-red)] bg-[var(--danger-soft)] p-2.5 flex items-center justify-between gap-2 text-[11px] text-[var(--terminal-text)]"
-          >
-            <span>Project Console failed to start{consoleStatus?.detail ? `: ${consoleStatus.detail}` : ''}</span>
-            <Button size="sm" variant="secondary" onClick={() => retryConsole('console')}>
-              Retry
-            </Button>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-serif-display text-2xl font-semibold text-[var(--terminal-text)]">
-            Console
-          </h2>
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className="text-[11px] text-[var(--terminal-muted)] whitespace-nowrap"
-              data-testid="console-mode-status"
-            >
-              {engineBooting
-                ? 'Starting · AI off'
-                : engineFailed
-                  ? 'Unavailable · AI off'
-                  : 'Ready · AI off'}
-            </span>
-            <button
-              type="button"
-              disabled
-              title="Local AI provider is not configured in Stage A"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--terminal-border)] text-[11px] text-[var(--terminal-muted)] opacity-60 cursor-not-allowed whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
-              AI helper (not configured)
-            </button>
-          </div>
-        </div>
+      <div className="flex-1 min-w-0 flex flex-col min-h-0">
+        <ConsoleHeader
+          projects={projects}
+          projectsState={projectsState}
+          projectError={projectError}
+          addingProject={addingProject}
+          engineBooting={engineBooting}
+          engineFailed={engineFailed}
+          engineDetail={consoleStatus?.detail ?? null}
+          onAddProject={() => void handleAddProject()}
+          onRetryEngine={() => retryConsole('console')}
+        />
 
         <div
-          data-testid="console-projects"
-          className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--terminal-muted)]"
+          data-testid="console-chat-scroll"
+          className="flex-1 min-h-0 overflow-y-auto px-4 py-3"
         >
-          <span className="uppercase tracking-wide">Projects</span>
-          {projectsState === 'loading' && <span>Loading…</span>}
-          {projects.map((project) => (
-            <span
-              key={project.id}
-              data-testid={`console-project-item-${project.id}`}
-              title={project.path}
-              className="px-2 py-0.5 rounded-[var(--radius-sm)] border border-[var(--terminal-border)] text-[var(--terminal-text)]"
-            >
-              {project.name}
-            </span>
-          ))}
-          <Button
-            size="sm"
-            variant="secondary"
-            data-testid="console-project-add"
-            disabled={addingProject}
-            onClick={() => void handleAddProject()}
-          >
-            {addingProject ? 'Choosing…' : 'Add project…'}
-          </Button>
-          {projectError && (
-            <span role="alert" data-testid="console-project-error" className="text-[var(--ansi-red)]">
-              {projectError}
-            </span>
-          )}
-        </div>
-
-        {projectsState === 'ready' && projects.length === 0 && (
-          <p data-testid="console-no-projects" className="text-xs text-[var(--terminal-muted)]">
-            No projects registered. Add a folder to run commands.
-          </p>
-        )}
-
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
-          {historyState === 'loading' ? (
+          {conversations.chatState === 'loading' ? (
             <div className="space-y-2.5">
-              <Skeleton className="h-20" />
-              <Skeleton className="h-20" />
+              <Skeleton className="h-16" />
+              <Skeleton className="h-24" />
             </div>
-          ) : historyState === 'error' ? (
+          ) : conversations.chatState === 'error' ? (
             <ErrorState
               title="Console storage error"
-              message="Could not load Console history."
-              details={historyError ?? undefined}
-              onRetry={() => {
-                setHistoryState('loading');
-                reloadHistory();
-              }}
+              message="Could not load saved conversations."
+              details={conversations.chatError ?? undefined}
+              onRetry={conversations.reload}
             />
-          ) : interpretError ? (
-            <ErrorState
-              title="Command matcher error"
-              message={interpretError}
-              onRetry={() => void handleInterpret(input)}
-            />
-          ) : interpreting ? (
-            <Skeleton className="h-24" />
-          ) : interpretation?.status === 'matched' ? (
-            <RiskPlanCard
-              key={interpretation.plan.id}
-              plan={interpretation.plan}
-              running={running || preflighting}
-              onRun={handleRunPlan}
-              onCancel={() => setInterpretation(null)}
-            />
-          ) : interpretation?.status === 'ambiguous' ? (
-            <div
-              data-testid="console-ambiguous-card"
-              className="rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--chrome-terminal-hover)]/45 p-3.5 space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-[var(--terminal-text)]">
-                  {interpretation.question}
-                </p>
-                <Badge tone="warn">Ambiguous project</Badge>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {interpretation.candidates.map((cand) => (
-                  <Button
-                    key={cand.id}
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      setInterpretation({
-                        status: 'matched',
-                        plan: interpretation.buildWithProject(cand.id),
-                      })
-                    }
-                  >
-                    {cand.name} ({cand.id})
-                  </Button>
-                ))}
-              </div>
-            </div>
-          ) : interpretation?.status === 'no-match' ? (
-            <div
-              data-testid="console-nomatch-card"
-              className="rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--chrome-terminal-hover)]/35 p-3.5 space-y-2.5"
-            >
-              <p className="text-xs text-[var(--terminal-text)]">{interpretation.message}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {interpretation.suggestions.map((sug) => (
-                  <button
-                    key={sug}
-                    type="button"
-                    onClick={() => {
-                      setInput(sug);
-                      void handleInterpret(sug);
-                    }}
-                    className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--terminal-border)] text-xs text-[var(--terminal-muted)] hover:text-[var(--terminal-text)] hover:border-[var(--accent)] cursor-pointer"
-                  >
-                    {sug}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : lines.length === 0 && !deniedMessage ? (
-            <EmptyState
-              title="Ready for natural or shell commands"
-              description='Try "start the dev server for oja", "run tests in netpulse", or "git reset --hard".'
-              illustration={<Terminal className="w-8 h-8 text-[var(--terminal-muted)]" />}
-            />
-          ) : null}
-
-          {preflightIssue && (
-            <div
-              data-testid="console-preflight-card"
-              role="alert"
-              className="rounded-[var(--radius-md)] border border-[var(--ansi-amber)] bg-[var(--warn-soft)] p-3 space-y-2 text-xs text-[var(--terminal-text)]"
-            >
-              <p>{preflightIssue.result.message}</p>
-              {preflightIssue.result.subfolders.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[var(--terminal-muted)]">Run from:</span>
-                  {preflightIssue.result.subfolders.map((subfolder) => (
+          ) : activeConversation && activeConversation.messages.length > 0 ? (
+            <>
+              <ChatThread
+                messages={activeConversation.messages}
+                animation={animation}
+                busyPlanId={runs.runningPlanId}
+                onRunPlan={(messageId, plan) =>
+                  void runs.runPlan(activeConversation.id, messageId, plan)
+                }
+                onCancelPlan={runs.cancelPlan}
+                onStop={runs.stop}
+                onClearOutput={runs.clearOutput}
+                onChoice={handleChoice}
+                onRunSubfolder={handleRunSubfolder}
+              />
+              <div ref={threadEndRef} aria-hidden="true" />
+            </>
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center gap-3">
+              <EmptyState
+                title="Ask Console to run something"
+                description="Describe a task in plain language or type a shell command. You will always see a plan before anything runs."
+                illustration={<Terminal className="w-8 h-8 text-[var(--text-muted)]" />}
+              />
+              {suggestions.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {suggestions.map((suggestion) => (
                     <Button
-                      key={subfolder}
+                      key={suggestion}
                       size="sm"
                       variant="secondary"
-                      data-testid={`console-preflight-subfolder-${subfolderLabel(subfolder)}`}
-                      onClick={() => handleRunInSubfolder(subfolder)}
+                      onClick={() => sendText(suggestion)}
                     >
-                      {subfolderLabel(subfolder)}
+                      {suggestion}
                     </Button>
                   ))}
                 </div>
               )}
-              <div className="flex justify-end">
-                <Button size="sm" variant="ghost" onClick={() => setPreflightIssue(null)}>
-                  Dismiss
-                </Button>
-              </div>
             </div>
           )}
-
-          {deniedMessage && (
-            <div
-              data-testid="console-run-blocked"
-              role="alert"
-              className="rounded-[var(--radius-md)] border border-[var(--ansi-red)] bg-[var(--danger-soft)] p-3 flex items-center justify-between gap-2 text-xs text-[var(--terminal-text)]"
-            >
-              <span>{deniedMessage}</span>
-              <Badge tone="danger">Blocked</Badge>
-            </div>
-          )}
-
-          {runError && (
-            <div
-              data-testid="console-run-error"
-              role="alert"
-              className="rounded-[var(--radius-md)] border border-[var(--ansi-red)] bg-[var(--danger-soft)] p-3 flex items-center justify-between gap-2 text-xs text-[var(--terminal-text)]"
-            >
-              <span>{runError}</span>
-              <Badge tone="danger">Error</Badge>
-            </div>
-          )}
-
-          <OutputPanel
-            lines={lines}
-            running={running}
-            exitCode={exitCode}
-            commandLabel={commandLabel}
-            onStop={handleStop}
-            onClear={() => {
-              setLines([]);
-              setExitCode(null);
-              setCommandLabel(null);
-            }}
-          />
         </div>
 
-        {/* Bottom prompt matching 04-Console-App */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleInterpret(input);
-          }}
-          className="flex items-center gap-2 pt-1"
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              engineBooting
-                ? 'Type now — your command is kept while Console starts'
-                : projects[0]
-                  ? `start the dev server for ${projects[0].id}`
-                  : 'Add a project to get started'
-            }
-            aria-label="Console command input"
-            data-testid="console-command-input"
-            className="flex-1 min-w-0 h-11 px-4 rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--surface-terminal)] text-sm text-[var(--terminal-text)] placeholder:text-[var(--terminal-muted)] focus:outline-2 focus:outline-[var(--accent)]"
-          />
-          <Button type="submit" variant="primary" size="md" data-testid="console-interpret-btn">
-            Plan
-          </Button>
-        </form>
+        <div className="flex items-center justify-between gap-2 px-4 py-1.5 text-[10px] text-[var(--text-muted)]">
+          <span>
+            {runs.interpreting
+              ? 'Matching your request…'
+              : runs.runningPlanId
+                ? 'A command is running. Stop it before starting another.'
+                : historyState === 'error'
+                  ? `History unavailable: ${historyError ?? 'unknown error'}`
+                  : 'Deterministic matcher · no command runs without Run'}
+          </span>
+          {activeConversation && activeConversation.messages.length > 0 && (
+            <Badge tone="neutral">{activeConversation.messages.length} messages</Badge>
+          )}
+        </div>
+
+        <ChatComposer
+          value={input}
+          onChange={setInput}
+          onSend={() => sendText(input)}
+          disabled={conversations.chatState !== 'ready'}
+          busy={runs.interpreting || runs.runningPlanId !== null}
+          placeholder={
+            engineBooting
+              ? 'Type now — your message is kept while Console starts'
+              : projects[0]
+                ? `Ask Console to run something for ${projects[0].id}…`
+                : 'Add a project to get started'
+          }
+        />
       </div>
     </div>
   );

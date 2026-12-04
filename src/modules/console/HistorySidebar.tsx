@@ -9,6 +9,7 @@ export interface HistorySidebarProps {
   onRerun: (command: string) => void;
   onTogglePin: (id: string) => void;
   onClear: () => void;
+  className?: string;
 }
 
 export function HistorySidebar({
@@ -17,6 +18,7 @@ export function HistorySidebar({
   onRerun,
   onTogglePin,
   onClear,
+  className,
 }: HistorySidebarProps): React.ReactElement {
   const [query, setQuery] = React.useState('');
 
@@ -37,19 +39,16 @@ export function HistorySidebar({
   }, [entries, query]);
 
   return (
-    <aside
-      aria-label="Command history"
-      className="w-52 shrink-0 border-r border-[var(--terminal-border)] flex flex-col min-h-0 bg-[var(--surface-terminal)]"
-    >
+    <div className={cn('flex flex-col min-h-0', className)}>
       <div className="p-3 pb-2 flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[var(--terminal-muted)]">History</span>
+        <span className="text-xs font-medium text-[var(--text-muted)]">Command history</span>
         {entries.length > 0 && (
           <button
             type="button"
             onClick={onClear}
             title="Clear command history"
             aria-label="Clear command history"
-            className="text-[var(--terminal-muted)] hover:text-[var(--terminal-text)] p-1 rounded-[var(--radius-sm)] cursor-pointer"
+            className="text-[var(--text-muted)] hover:text-[var(--text)] p-1 rounded-[var(--radius-sm)] cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -59,7 +58,7 @@ export function HistorySidebar({
       <div className="px-3 pb-2">
         <div className="relative flex items-center">
           <Search
-            className="w-3 h-3 text-[var(--terminal-muted)] absolute left-2 pointer-events-none"
+            className="w-3 h-3 text-[var(--text-muted)] absolute left-2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -68,16 +67,16 @@ export function HistorySidebar({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter history…"
             aria-label="Filter command history"
-            className="w-full h-7 pl-7 pr-2 rounded-[var(--radius-sm)] border border-[var(--terminal-border)] bg-transparent text-xs text-[var(--terminal-text)] placeholder:text-[var(--terminal-muted)] focus:outline-2 focus:outline-[var(--accent)]"
+            className="w-full h-7 pl-7 pr-2 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-2 focus:outline-[var(--focus)]"
           />
         </div>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3 space-y-1">
         {loading ? (
-          <p className="px-2 py-2 text-xs text-[var(--terminal-muted)]">Loading history…</p>
+          <p className="px-2 py-2 text-xs text-[var(--text-muted)]">Loading history…</p>
         ) : sortedFiltered.length === 0 ? (
-          <p className="px-2 py-2 text-xs text-[var(--terminal-muted)]">
+          <p className="px-2 py-2 text-xs text-[var(--text-muted)]">
             {query ? 'No matching commands' : 'No history yet'}
           </p>
         ) : (
@@ -85,13 +84,13 @@ export function HistorySidebar({
             <div
               key={item.id}
               data-testid={`console-history-item-${item.id}`}
-              className="group flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1.5 hover:bg-[var(--chrome-terminal-hover)] transition-colors"
+              className="group flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1.5 hover:bg-[var(--surface)] transition-colors"
             >
               <button
                 type="button"
                 onClick={() => onRerun(item.rawInput)}
                 title={`Load & interpret "${item.rawInput}"`}
-                className="flex-1 min-w-0 text-left text-xs text-[var(--terminal-muted)] group-hover:text-[var(--terminal-text)] truncate cursor-pointer"
+                className="flex-1 min-w-0 text-left text-xs text-[var(--text-muted)] group-hover:text-[var(--text)] truncate cursor-pointer"
               >
                 {item.rawInput}
               </button>
@@ -104,7 +103,7 @@ export function HistorySidebar({
                   'p-1 rounded-[4px] cursor-pointer shrink-0',
                   item.pinned
                     ? 'text-[var(--accent)]'
-                    : 'text-[var(--terminal-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100',
+                    : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100',
                 )}
               >
                 <Pin className="w-3 h-3" />
@@ -113,7 +112,7 @@ export function HistorySidebar({
                 type="button"
                 onClick={() => onRerun(item.rawInput)}
                 aria-label={`Re-run ${item.rawInput}`}
-                className="p-1 rounded-[4px] text-[var(--terminal-muted)] hover:text-[var(--terminal-text)] opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer shrink-0"
+                className="p-1 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text)] opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer shrink-0"
               >
                 <Play className="w-3 h-3" />
               </button>
@@ -121,6 +120,6 @@ export function HistorySidebar({
           ))
         )}
       </div>
-    </aside>
+    </div>
   );
 }

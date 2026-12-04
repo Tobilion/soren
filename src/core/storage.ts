@@ -23,4 +23,5 @@ export const STORAGE_KEYS = {
   NETWORK_DATA: 'network.data.v1',
   NETWORK_SETTINGS: 'network.settings.v1',
   CONSOLE_HISTORY: 'console.history.v1',
+  CONSOLE_CONVERSATIONS: 'console.conversations.v1',
 } as const;

@@ -15,11 +15,11 @@ function CwdRow({ cwd }: { cwd: string }): React.ReactElement {
   return (
     <div
       data-testid="console-plan-cwd"
-      className="flex items-start gap-1.5 text-xs text-[var(--terminal-muted)]"
+      className="flex items-start gap-1.5 text-xs text-[var(--text-muted)]"
     >
       <FolderOpen className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
       <span className="shrink-0">Runs in</span>
-      <code className="text-[var(--terminal-text)] break-all">{cwd}</code>
+      <code className="text-[var(--text)] break-all">{cwd}</code>
     </div>
   );
 }
@@ -40,22 +40,22 @@ export function RiskPlanCard({
     return (
       <div
         data-testid="console-plan-blocked"
-        className="rounded-[var(--radius-md)] border border-[var(--ansi-red)] bg-[var(--danger-soft)] p-3.5 space-y-2"
+        className="rounded-[var(--radius-md)] border border-[var(--danger)] bg-[var(--danger-soft)] p-3.5 space-y-2"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
-              <ShieldBan className="w-4 h-4 text-[var(--ansi-red)] shrink-0" aria-hidden="true" />
-              <code className="text-sm text-[var(--terminal-text)] break-all">
+              <ShieldBan className="w-4 h-4 text-[var(--danger)] shrink-0" aria-hidden="true" />
+              <code className="text-sm text-[var(--text)] break-all">
                 {plan.resolvedCommand}
               </code>
             </div>
-            <p className="text-xs text-[var(--ansi-red)]">{plan.reason}</p>
+            <p className="text-xs text-[var(--danger)]">{plan.reason}</p>
             <CwdRow cwd={plan.cwd} />
           </div>
           <Badge tone="danger">Risk: Blocked</Badge>
         </div>
-        <div className="flex items-center justify-between gap-2 text-xs text-[var(--terminal-muted)]">
+        <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
           <span>Execution disabled by Soren safety engine ({plan.safety.matchedRule}).</span>
           <Button size="sm" variant="ghost" onClick={onCancel}>
             Dismiss
@@ -69,20 +69,20 @@ export function RiskPlanCard({
     return (
       <div
         data-testid="console-plan-high"
-        className="rounded-[var(--radius-md)] border border-[var(--ansi-amber)] bg-[var(--warn-soft)] p-3 space-y-2.5"
+        className="rounded-[var(--radius-md)] border border-[var(--warn)] bg-[var(--warn-soft)] p-3 space-y-2.5"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-[var(--ansi-amber)] shrink-0" aria-hidden="true" />
-              <code className="text-sm text-[var(--terminal-text)] break-all">
+              <ShieldAlert className="w-4 h-4 text-[var(--warn)] shrink-0" aria-hidden="true" />
+              <code className="text-sm text-[var(--text)] break-all">
                 {plan.resolvedCommand}
               </code>
             </div>
-            <p className="text-xs text-[var(--terminal-text)]">
+            <p className="text-xs text-[var(--text)]">
               A checkpoint will be created first.
             </p>
-            <p className="text-xs text-[var(--terminal-muted)]">{plan.reason}</p>
+            <p className="text-xs text-[var(--text-muted)]">{plan.reason}</p>
             <CwdRow cwd={plan.cwd} />
           </div>
           <Badge tone="warn">Risk: High</Badge>
@@ -96,12 +96,12 @@ export function RiskPlanCard({
             placeholder={`Type "${plan.project}" to confirm`}
             aria-label={`Type project name ${plan.project} to confirm high-risk command`}
             data-testid="console-high-confirm-input"
-            className="flex-1 min-w-[140px] h-8 px-2.5 rounded-[var(--radius-sm)] border border-[var(--terminal-border)] bg-[var(--surface-terminal)] text-xs text-[var(--terminal-text)] placeholder:text-[var(--terminal-muted)] focus:outline-2 focus:outline-[var(--ansi-amber)]"
+            className="flex-1 min-w-[140px] h-8 px-2.5 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-2 focus:outline-[var(--warn)]"
           />
           <Button
             size="sm"
             variant="ghost"
-            className="border border-[var(--terminal-border)] text-[var(--terminal-text)]"
+            className="border border-[var(--border)] text-[var(--text)]"
             onClick={onCancel}
           >
             Cancel
@@ -123,17 +123,17 @@ export function RiskPlanCard({
   return (
     <div
       data-testid={`console-plan-${plan.risk}`}
-      className="rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--chrome-terminal-hover)]/45 p-3.5 space-y-2.5"
+      className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-2)] p-3.5 space-y-2.5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <code className="text-sm text-[var(--terminal-text)] break-all block">
+          <code className="text-sm text-[var(--text)] break-all block">
             {plan.resolvedCommand}
           </code>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--terminal-muted)]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
             <span>{plan.project}</span>
             {plan.fuzzyCorrectedFrom && (
-              <span className="text-[var(--ansi-cyan)]">
+              <span className="text-[var(--accent)]">
                 (matched &ldquo;{plan.fuzzyCorrectedFrom}&rdquo;)
               </span>
             )}
@@ -149,9 +149,9 @@ export function RiskPlanCard({
       {showExplain && (
         <div
           data-testid="console-plan-explain"
-          className="rounded-[var(--radius-sm)] border border-[var(--terminal-border)] bg-[var(--surface-terminal)] p-2.5 text-xs space-y-1 text-[var(--terminal-muted)]"
+          className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs space-y-1 text-[var(--text-muted)]"
         >
-          <p className="text-[var(--terminal-text)]">{plan.explanation}</p>
+          <p className="text-[var(--text)]">{plan.explanation}</p>
           <ul className="list-disc pl-4 space-y-0.5">
             {plan.steps.map((s, idx) => (
               <li key={idx}>{s}</li>
@@ -203,7 +203,7 @@ export function RiskPlanCard({
           <pre
             className={cn(
               'font-mono-code text-xs p-2.5 rounded-[var(--radius-sm)]',
-              'bg-[var(--surface-terminal)] text-[var(--terminal-text)] overflow-x-auto',
+              'bg-[var(--surface)] text-[var(--text)] overflow-x-auto',
             )}
           >
             {plan.resolvedCommand}

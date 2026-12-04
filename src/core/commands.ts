@@ -57,3 +57,8 @@ export function setLastConsoleHandoff(handoff: ConsoleCommandHandoff): void {
 export function getLastConsoleHandoff(): ConsoleCommandHandoff | null {
   return lastConsoleHandoff;
 }
+
+/** Consumes the handoff so reopening Console does not import the same output twice. */
+export function clearLastConsoleHandoff(): void {
+  lastConsoleHandoff = null;
+}

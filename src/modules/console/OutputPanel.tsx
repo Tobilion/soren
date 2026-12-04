@@ -13,14 +13,14 @@ export interface OutputPanelProps {
   exitCode: number | null;
   commandLabel: string | null;
   onStop: () => void;
-  onClear: () => void;
+  onClear?: () => void;
 }
 
 const TONE_CLASS_MAP: Record<AnsiTone, string> = {
-  default: 'text-[var(--terminal-text)]',
+  default: 'text-[var(--text)]',
   green: 'text-[var(--ansi-green)]',
   amber: 'text-[var(--ansi-amber)]',
-  red: 'text-[var(--ansi-red)]',
+  red: 'text-[var(--danger)]',
   blue: 'text-[var(--ansi-blue)]',
   cyan: 'text-[var(--ansi-cyan)]',
   magenta: 'text-[var(--ansi-magenta)]',
@@ -61,11 +61,11 @@ export function OutputPanel({
   return (
     <div
       data-testid="console-output-panel"
-      className="rounded-[var(--radius-md)] border border-[var(--terminal-border)] bg-[var(--surface-terminal)] overflow-hidden"
+      className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--terminal-border)] bg-[var(--chrome-terminal-hover)]/45">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--surface-2)]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-medium text-[var(--terminal-text)] truncate">
+          <span className="text-xs font-medium text-[var(--text)] truncate">
             {commandLabel ?? 'Output'}
           </span>
           {running ? (
@@ -121,16 +121,18 @@ export function OutputPanel({
           >
             {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
           </Button>
-          <Button size="sm" variant="ghost" onClick={onClear} aria-label="Clear output">
-            <Trash2 className="w-3.5 h-3.5" />
-          </Button>
+          {onClear && (
+            <Button size="sm" variant="ghost" onClick={onClear} aria-label="Clear output">
+              <Trash2 className="w-3.5 h-3.5" />
+            </Button>
+          )}
         </div>
       </div>
 
       {exit && exit.code !== 0 && (
         <p
           data-testid="console-exit-detail"
-          className="px-3 py-2 text-xs text-[var(--terminal-muted)] border-b border-[var(--terminal-border)]"
+          className="px-3 py-2 text-xs text-[var(--text-muted)] border-b border-[var(--border)]"
         >
           {exit.detail}
         </p>
@@ -145,7 +147,7 @@ export function OutputPanel({
                 key={lineIdx}
                 className={cn(
                   'whitespace-pre-wrap break-all',
-                  line.stream === 'stderr' && 'text-[var(--ansi-red)]',
+                  line.stream === 'stderr' && 'text-[var(--danger)]',
                 )}
               >
                 {segments.map((seg, segIdx) => (

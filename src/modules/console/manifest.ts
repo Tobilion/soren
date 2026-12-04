@@ -10,6 +10,6 @@ export const consoleManifest: AppManifest = {
   permissions: ['process.spawn', 'fs.read', 'clipboard'],
   identity: {
     headerStyle: 'plain',
-    surface: 'terminal',
+    surface: 'default',
   },
 };
