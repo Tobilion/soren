@@ -7,19 +7,22 @@ import { getServices } from '@/services';
 import type { ConsoleHistoryEntry } from '@/services/console/console.types';
 import { useThemeStore } from '@/shell/theme/themeStore';
 import { effectiveAnimationLevel } from '@/ui/motion';
-import { Badge, Button, EmptyState, ErrorState, Skeleton } from '@/ui/primitives';
+import { Badge, Button, Dialog, EmptyState, ErrorState, Skeleton } from '@/ui/primitives';
 import { ChatComposer } from './ChatComposer';
 import { ChatSidebar } from './ChatSidebar';
 import { ChatThread } from './ChatThread';
 import { ConsoleHeader } from './ConsoleHeader';
 import {
+  createTextMessage,
   findConversationWithMessage,
   updateChatMessage,
   type ConsoleChoiceOption,
   type ConsoleChoicesMessage,
 } from './logic/chat';
+import { matchNetworkSkill } from './logic/networkSkills';
 import { useConsoleConversations } from './useConsoleConversations';
 import { useConsoleHandoff } from './useConsoleHandoff';
+import { useConsoleNetworkSkills } from './useConsoleNetworkSkills';
 import { useConsoleRuns } from './useConsoleRuns';
 
 export function ConsoleWindow(_props: WindowProps): React.ReactElement {
@@ -54,6 +57,19 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     mutateConversation: conversations.mutateConversation,
     onRunFinished: () => setHistoryTick((tick) => tick + 1),
   });
+  const networkSkills = useConsoleNetworkSkills({
+    appendMessage: conversations.appendMessage,
+    mutateConversation: conversations.mutateConversation,
+  });
+  const {
+    runSkill: runNetworkSkill,
+    runSpeedTest,
+    runningSpeedTest,
+    consentOpen,
+    approveConsent,
+    useFallback,
+    cancelConsent,
+  } = networkSkills;
   useConsoleHandoff({
     chatState: conversations.chatState,
     addConversation: conversations.addConversation,
@@ -124,9 +140,23 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
         conversationId = conversations.newConversation();
       }
       if (!conversationOverride) setInput('');
+      const skill = matchNetworkSkill(trimmed);
+      if (skill) {
+        conversations.appendMessage(conversationId, createTextMessage('user', trimmed));
+        void runNetworkSkill(conversationId, skill);
+        return;
+      }
       void runs.send(conversationId, trimmed);
     },
-    [conversations, runs],
+    [conversations, runNetworkSkill, runs],
+  );
+
+  const handleRunSpeedTest = React.useCallback(
+    (messageId: string) => {
+      if (!activeConversation) return;
+      void runSpeedTest(activeConversation.id, messageId);
+    },
+    [activeConversation, runSpeedTest],
   );
 
   const handleChoice = React.useCallback(
@@ -190,13 +220,17 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
     setHistory([]);
   };
 
-  const suggestions = projects[0]
-    ? [
-        `start the dev server for ${projects[0].id}`,
-        `run tests in ${projects[0].id}`,
-        'git status',
-      ]
-    : [];
+  const suggestions = [
+    ...(projects[0]
+      ? [
+          `start the dev server for ${projects[0].id}`,
+          `run tests in ${projects[0].id}`,
+          'git status',
+        ]
+      : []),
+    'am I online',
+    'run a speed test',
+  ];
 
   return (
     <div
@@ -265,6 +299,8 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
                 onClearOutput={runs.clearOutput}
                 onChoice={handleChoice}
                 onRunSubfolder={handleRunSubfolder}
+                speedTestBusy={runningSpeedTest}
+                onRunSpeedTest={handleRunSpeedTest}
               />
               <div ref={threadEndRef} aria-hidden="true" />
             </>
@@ -319,10 +355,38 @@ export function ConsoleWindow(_props: WindowProps): React.ReactElement {
               ? 'Type now — your message is kept while Console starts'
               : projects[0]
                 ? `Ask Console to run something for ${projects[0].id}…`
-                : 'Add a project to get started'
+                : 'Ask about your connection or add a project…'
           }
         />
       </div>
+
+      <Dialog
+        open={consentOpen}
+        onOpenChange={(open) => {
+          if (!open) cancelConsent();
+        }}
+        title="Run a real speed test?"
+        description="Soren can use your installed Ookla Speedtest CLI. It transfers data to a test server; on a metered connection this may incur charges. Consent is stored on this device and is required before the CLI runs with license/GDPR acceptance flags. Without consent, the NetPulse fallback measures latency only."
+      >
+        <div className="flex flex-wrap justify-end gap-2 mt-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="console-speedtest-fallback-btn"
+            onClick={useFallback}
+          >
+            Use fallback (latency only)
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            data-testid="console-speedtest-consent-btn"
+            onClick={() => void approveConsent()}
+          >
+            Allow Ookla CLI once, remember choice
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

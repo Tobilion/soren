@@ -27,7 +27,19 @@ const MESSAGE_KINDS = new Set([
   'result',
   'error',
   'choices',
+  'network',
 ]);
+const NETWORK_SKILLS = new Set(['status', 'last_outage', 'outages_today', 'speed_test']);
+const NETWORK_STATES = new Set([
+  'loading',
+  'ready',
+  'error',
+  'proposed',
+  'running',
+  'done',
+]);
+const NETWORK_SAMPLE_STATUSES = new Set(['active', 'degraded', 'offline']);
+const SPEED_TEST_STATUSES = new Set(['complete', 'partial', 'failed']);
 const PLAN_STATUSES = new Set<ConsolePlanMessageStatus>([
   'proposed',
   'running',
@@ -171,6 +183,97 @@ function normalizeMessage(value: unknown): ConsoleChatMessage | null {
       subfolders: Array.isArray(value.subfolders)
         ? value.subfolders.filter((folder): folder is string => typeof folder === 'string')
         : undefined,
+    };
+  }
+
+  if (value.kind === 'network') {
+    if (typeof value.skill !== 'string' || !NETWORK_SKILLS.has(value.skill)) return null;
+    if (typeof value.state !== 'string' || !NETWORK_STATES.has(value.state)) return null;
+    const status = isRecord(value.status) &&
+      typeof value.status.latencyMs === 'number' &&
+      typeof value.status.downMbps === 'number' &&
+      typeof value.status.timestamp === 'number' &&
+      typeof value.status.status === 'string' &&
+      NETWORK_SAMPLE_STATUSES.has(value.status.status)
+      ? {
+          latencyMs: value.status.latencyMs,
+          downMbps: value.status.downMbps,
+          status: value.status.status as 'active' | 'degraded' | 'offline',
+          timestamp: value.status.timestamp,
+          engine: text(value.status.engine, 'NetPulse'),
+        }
+      : undefined;
+    const outages = Array.isArray(value.outages)
+      ? value.outages
+          .filter(isRecord)
+          .filter((outage) => typeof outage.id === 'string')
+          .map((outage) => ({
+            id: outage.id as string,
+            startMs: finite(outage.startMs),
+            endMs: typeof outage.endMs === 'number' ? outage.endMs : null,
+            durationMs: Math.max(0, finite(outage.durationMs)),
+            targetsFailed: Array.isArray(outage.targetsFailed)
+              ? outage.targetsFailed.filter(
+                  (target): target is string => typeof target === 'string',
+                )
+              : [],
+          }))
+      : undefined;
+    const rawSpeedTest = isRecord(value.speedTest) ? value.speedTest : null;
+    const progress =
+      rawSpeedTest && isRecord(rawSpeedTest.progress)
+        ? {
+            phase: text(rawSpeedTest.progress.phase, 'latency'),
+            percent: finite(rawSpeedTest.progress.percent),
+            currentMbps: finite(rawSpeedTest.progress.currentMbps),
+          }
+        : undefined;
+    const rawResult =
+      rawSpeedTest && isRecord(rawSpeedTest.result) ? rawSpeedTest.result : null;
+    const result =
+      rawResult &&
+      typeof rawResult.status === 'string' &&
+      SPEED_TEST_STATUSES.has(rawResult.status)
+        ? {
+            status: rawResult.status as 'complete' | 'partial' | 'failed',
+            downMbps:
+              typeof rawResult.downMbps === 'number' ? rawResult.downMbps : null,
+            upMbps: typeof rawResult.upMbps === 'number' ? rawResult.upMbps : null,
+            latencyMs:
+              typeof rawResult.latencyMs === 'number' ? rawResult.latencyMs : null,
+            jitterMs:
+              typeof rawResult.jitterMs === 'number' ? rawResult.jitterMs : null,
+            lossPct: typeof rawResult.lossPct === 'number' ? rawResult.lossPct : null,
+            timestamp: finite(rawResult.timestamp),
+            engine: text(rawResult.engine, 'NetPulse'),
+            errorMessage:
+              typeof rawResult.errorMessage === 'string'
+                ? rawResult.errorMessage
+                : undefined,
+          }
+        : undefined;
+    return {
+      ...base,
+      role: 'assistant',
+      kind: 'network',
+      skill: value.skill as 'status' | 'last_outage' | 'outages_today' | 'speed_test',
+      state: value.state as
+        | 'loading'
+        | 'ready'
+        | 'error'
+        | 'proposed'
+        | 'running'
+        | 'done',
+      error: typeof value.error === 'string' ? value.error : undefined,
+      status,
+      outages,
+      speedTest:
+        progress || result
+          ? {
+              progress,
+              result,
+            }
+          : undefined,
     };
   }
 

@@ -78,21 +78,21 @@ for the 8h chat contract.
 
 | Capability | Original behavior | Status | Reason / Soren home |
 |---|---|---|---|
-| Conversational turn structure | user → plan/answer → stream → done | will port in 8h | Chat thread replaces the terminal layout |
+| Conversational turn structure | user → plan/answer → stream → done | ported | Chat thread replaces the terminal layout |
 | Streaming output | `stream_start/token/end` | ported | `ConsoleService.run` events; moves into an output message card |
 | Plan card with command + risk + reasons | risk/confirm cards | ported | `RiskPlanCard`; 8h shows real cwd and real command |
 | Run / Explain / Cancel | confirm gates | ported | Plan card buttons; blocked plans have no Run |
-| Answer cards | `answer` message | will port in 8h | Assistant message cards |
-| Error cards | `error_output` | will port in 8h | Plain-language error message type |
+| Answer cards | `answer` message | ported | Assistant message cards |
+| Error cards | `error_output` | ported | Plain-language error message type |
 | Copy output | `copy_to_clipboard` | ported | Copy / Copy redacted |
 | Stop running process | `stop_process` / cancel | ported | Stop button + run manager cancel |
-| New conversation | `clear_console` / new session | will port in 8h | Sidebar "New conversation" |
-| Rename conversation | session meta | will port in 8h | Sidebar rename |
-| Delete conversation | session delete | will port in 8h | Sidebar delete |
-| Filter conversations | history search | will port in 8h | Sidebar filter |
+| New conversation | `clear_console` / new session | ported | Sidebar "New conversation" |
+| Rename conversation | session meta | ported | Sidebar rename |
+| Delete conversation | session delete | ported | Sidebar delete |
+| Filter conversations | history search | ported | Sidebar filter |
 | Pin history | `togglePinHistory` | ported | Service method exists; sidebar keeps the affordance |
 | Clear history | `clear_console` | ported | `clearHistory` |
-| Conversation persistence | session JSON/NDJSON | will port in 8h | Existing `StorageService`; retention cap |
+| Conversation persistence | session JSON/NDJSON | ported | Existing `StorageService`; retention cap |
 | Import LPC sessions | 8e data continuity | deferred (no import flow or decision yet) | Originals stay untouched; not required by 8h |
 | Share/export session | `shareSession` | deferred (no share surface in Soren) | Not in 8h |
 | Did-you-mean chips | semantic near-miss | deferred (no semantic ranking) | Static no-match suggestions remain |
@@ -100,10 +100,10 @@ for the 8h chat contract.
 | AI thinking / streamed answer | Ollama | deferred (explicitly not wired) | Optional AI slot stays off and labeled |
 | Command reference screen | docs catalog | deferred (not in 8h) | — |
 | Process dock / live process tree | ProcessDock | adapted | Streaming output card + Stop; no separate process tree |
-| Keyboard path | Enter send, Shift+Enter newline | will port in 8h | Composer requirement |
-| Empty / loading / error states | — | will port in 8h | Chat states |
-| Reduced / Off motion | — | will port in 8h | Honor motion setting |
-| Minimize/suspend runs nothing | — | will port in 8h | Cancel active run on suspend |
+| Keyboard path | Enter send, Shift+Enter newline | ported | Composer requirement |
+| Empty / loading / error states | — | ported | Chat states |
+| Reduced / Off motion | — | ported | Honor motion setting |
+| Minimize/suspend runs nothing | — | ported | Cancel active run on suspend |
 
 ## 4. LPC — safety, checkpoints and storage
 
@@ -116,15 +116,15 @@ for the 8h chat contract.
 | Non-git project refusal | `success:false` + message | ported | No auto `git init` |
 | Sandboxing | executor sandbox | adapted | Argv-safe `shell:false`, sanitized env, output cap, tree cancel |
 | SSRF guards | `urlSafety` | deferred (no URL-open intent) | Not reachable from the 8h command set |
-| Nothing runs without a click | confirm gates | will port in 8h | Chat plan card Run click |
+| Nothing runs without a click | confirm gates | ported | Chat plan card Run click |
 | Blocked command has no Run | blocklist | ported | Blocked card only offers Dismiss |
-| Real cwd shown, no fake `cd ~/...` | — | will port in 8h | Observed-bug fix |
-| Signed exit codes + plain language | — | will port in 8h | Observed-bug fix |
-| npm preflight / subfolder package.json | — | will port in 8h | Observed-bug fix |
+| Real cwd shown, no fake `cd ~/...` | — | ported | Observed-bug fix |
+| Signed exit codes + plain language | — | ported | Observed-bug fix |
+| npm preflight / subfolder package.json | — | ported | Observed-bug fix |
 | Project session files in `<project>/.console` | session JSON/NDJSON | deferred (Soren stores under `userData`) | Avoids writing into user projects |
 | `data/conversations/index.json` | fast lookup | deferred (Soren storage layout) | Existing `StorageService` instead |
 | History preview | last output preview | ported | `ConsoleHistoryEntry.outputPreview` |
-| Retention cap | — | will port in 8h | Conversation retention |
+| Retention cap | — | ported | 30 conversations / 120 messages / 400 output lines |
 
 ## 5. LPC — CLI, web UI and protocol
 
@@ -180,36 +180,38 @@ Network module internals are imported.
 
 | Skill phrase | Behavior | Status | Notes |
 |---|---|---|---|
-| "am I online" / "how's my internet" | Latest ping + status + engine label | will port in 8h | `getLatest()`; no speed test |
-| "last outage" | Most recent outage from `netpulse_outages` | will port in 8h | `getOutages()`; plain-language duration |
-| "show outages today" | Outages whose start falls on the local day | will port in 8h | `getOutages('24h')` filtered to today |
-| "run a speed test" | Action card with Run button | will port in 8h | Never auto-runs |
-| Speed-test consent | Existing consent dialog + metered note | will port in 8h | Reuses `getConsent`/`setConsent`; no license flags without stored consent |
-| Speed-test progress/result | Progress + result card | will port in 8h | `runSpeedTest(onProgress)` |
-| Consent absent | Fallback/latency-only choice | will port in 8h | Test covers consent-absent path |
-| Metered-connection warning | Consent dialog copy | will port in 8h | Shown before any transfer |
+| "am I online" / "how's my internet" | Latest ping + status + engine label | ported | `getLatest()`; no speed test |
+| "last outage" | Most recent outage from `netpulse_outages` | ported | `getOutages()`; plain-language duration |
+| "show outages today" | Outages overlapping the local day | ported | `getOutages('24h')` filtered to today |
+| "run a speed test" | Action card with Run button | ported | Never auto-runs |
+| Speed-test consent | Existing consent dialog + metered note | ported | Reuses `getConsent`/`setConsent`; no license flags without stored consent |
+| Speed-test progress/result | Progress + result card | ported | `runSpeedTest(onProgress)` |
+| Consent absent | Fallback/latency-only choice | ported | Test covers consent-absent path |
+| Metered-connection warning | Consent dialog copy | ported | Shown before any transfer |
 
 ## 8. Phase 8h acceptance rows (explicit)
 
 | Requirement | Status |
 |---|---|
 | Parity table saved before code changes | ported (this document) |
-| Signed exit codes + plain-language mapping | will port in 8h |
-| Real cwd and real command in plan cards | will port in 8h |
-| npm preflight: missing root `package.json` refuses with message | will port in 8h |
-| npm preflight: subfolder `package.json` offers a run button scoped to that subfolder | will port in 8h |
-| Tests for exit mapping, real cwd/command, preflight | will port in 8h |
-| Chat layout merged into app tokens/themes (no hard-coded colors) | will port in 8h |
-| Sidebar: new / rename / delete / filter conversations | will port in 8h |
-| Composer: Enter sends, Shift+Enter newline, keyboard path | will port in 8h |
-| Empty / loading / error states | will port in 8h |
-| Reduced / Off motion honored | will port in 8h |
-| Minimize/suspend runs nothing | will port in 8h |
-| Message types: user, plan, streaming output, result summary, error | will port in 8h |
-| Deterministic matcher first; AI off by default in labeled slot | will port in 8h |
-| Blocked commands explain why and have no Run | will port in 8h |
-| Nothing executes without a user Run click | will port in 8h |
-| Conversations persisted via existing storage with retention cap | will port in 8h |
+| Signed exit codes + plain-language mapping | ported |
+| Real cwd and real command in plan cards | ported |
+| npm preflight: missing root `package.json` refuses with message | ported |
+| npm preflight: subfolder `package.json` offers a run button scoped to that subfolder | ported |
+| Tests for exit mapping, real cwd/command, preflight | ported |
+| Chat layout merged into app tokens/themes (no hard-coded colors) | ported |
+| Sidebar: new / rename / delete / filter conversations | ported |
+| Composer: Enter sends, Shift+Enter newline, keyboard path | ported |
+| Empty / loading / error states | ported |
+| Reduced / Off motion honored | ported |
+| Minimize/suspend runs nothing | ported |
+| Message types: user, plan, streaming output, result summary, error | ported |
+| Deterministic matcher first; AI off by default in labeled slot | ported |
+| Blocked commands explain why and have no Run | ported |
+| Nothing executes without a user Run click | ported |
+| Conversations persisted via existing storage with retention cap | ported |
+| NetPulse chat skills use only the `NetworkService` interface | ported |
+| Speed-test consent absent opens the dialog; Run never auto-starts | ported |
 | Native title bar merged with Soren top bar (`hidden` + overlay + drag region) | will port in 8h |
 | Dock setting Always / Auto-hide / Hidden, default Always | will port in 8h |
 | Auto-hide reveals on hover at bottom edge and keyboard focus | will port in 8h |

@@ -9,6 +9,7 @@ import {
   createChoicesMessage,
   createConversation,
   createErrorMessage,
+  createNetworkMessage,
   createOutputMessage,
   createPlanMessage,
   createResultMessage,
@@ -133,6 +134,21 @@ describe('Console conversation persistence (Phase 8h)', () => {
         now: 1_006,
       }),
     );
+    conversation = appendChatMessage(conversation, {
+      ...createNetworkMessage('speed_test', 'done', 1_007),
+      speedTest: {
+        result: {
+          status: 'complete',
+          downMbps: 88.2,
+          upMbps: 21.4,
+          latencyMs: 38,
+          jitterMs: 3,
+          lossPct: 0.2,
+          timestamp: 1_007,
+          engine: 'NetPulse',
+        },
+      },
+    });
 
     expect((await saveConversations(storage, [conversation])).ok).toBe(true);
     const loaded = await loadConversations(storage);
@@ -148,9 +164,14 @@ describe('Console conversation persistence (Phase 8h)', () => {
       'result',
       'error',
       'choices',
+      'network',
     ]);
     const plan = loaded.value[0]!.messages.find((message) => message.kind === 'plan');
     expect(plan && plan.kind === 'plan' ? plan.plan.cwd : null).toBe('C:/Projects/oja');
+    const network = loaded.value[0]!.messages.find((message) => message.kind === 'network');
+    expect(
+      network && network.kind === 'network' ? network.speedTest?.result?.downMbps : null,
+    ).toBe(88.2);
   });
 
   it('titles a conversation from its first user message only', () => {

@@ -7,7 +7,14 @@ import type { ConsoleCommandPlan } from '@/core/commandMatcher';
 
 export const DEFAULT_CONVERSATION_TITLE = 'New conversation';
 
-export type ConsoleChatMessageKind = 'text' | 'plan' | 'output' | 'result' | 'error' | 'choices';
+export type ConsoleChatMessageKind =
+  | 'text'
+  | 'plan'
+  | 'output'
+  | 'result'
+  | 'error'
+  | 'choices'
+  | 'network';
 export type ConsolePlanMessageStatus =
   | 'proposed'
   | 'running'
@@ -90,6 +97,52 @@ export interface ConsoleChoicesMessage extends ConsoleChatMessageBase {
   options: ConsoleChoiceOption[];
 }
 
+export type ConsoleNetworkSkill = 'status' | 'last_outage' | 'outages_today' | 'speed_test';
+
+export interface ConsoleNetworkStatusResult {
+  latencyMs: number;
+  downMbps: number;
+  status: 'active' | 'degraded' | 'offline';
+  timestamp: number;
+  engine: string;
+}
+
+export interface ConsoleNetworkOutageSummary {
+  id: string;
+  startMs: number;
+  endMs: number | null;
+  durationMs: number;
+  targetsFailed: string[];
+}
+
+export interface ConsoleNetworkSpeedTestResult {
+  status: 'complete' | 'partial' | 'failed';
+  downMbps: number | null;
+  upMbps: number | null;
+  latencyMs: number | null;
+  jitterMs: number | null;
+  lossPct: number | null;
+  timestamp: number;
+  engine: string;
+  errorMessage?: string;
+}
+
+export interface ConsoleNetworkSpeedTestState {
+  progress?: { phase: string; percent: number; currentMbps: number };
+  result?: ConsoleNetworkSpeedTestResult;
+}
+
+export interface ConsoleNetworkMessage extends ConsoleChatMessageBase {
+  role: 'assistant';
+  kind: 'network';
+  skill: ConsoleNetworkSkill;
+  state: 'loading' | 'ready' | 'error' | 'proposed' | 'running' | 'done';
+  error?: string;
+  status?: ConsoleNetworkStatusResult;
+  outages?: ConsoleNetworkOutageSummary[];
+  speedTest?: ConsoleNetworkSpeedTestState;
+}
+
 export type ConsoleChatMessage =
   | ConsoleUserTextMessage
   | ConsoleAssistantTextMessage
@@ -97,7 +150,8 @@ export type ConsoleChatMessage =
   | ConsoleOutputMessage
   | ConsoleResultMessage
   | ConsoleErrorMessage
-  | ConsoleChoicesMessage;
+  | ConsoleChoicesMessage
+  | ConsoleNetworkMessage;
 
 export interface ConsoleConversation {
   id: string;
@@ -306,6 +360,21 @@ export function createChoicesMessage(params: {
     text: params.text,
     rawInput: params.rawInput,
     options: params.options,
+  };
+}
+
+export function createNetworkMessage(
+  skill: ConsoleNetworkSkill,
+  state: ConsoleNetworkMessage['state'],
+  now = Date.now(),
+): ConsoleNetworkMessage {
+  return {
+    id: newChatId('msg', now),
+    createdAt: now,
+    role: 'assistant',
+    kind: 'network',
+    skill,
+    state,
   };
 }
 

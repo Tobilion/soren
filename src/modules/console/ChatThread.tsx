@@ -19,6 +19,7 @@ import {
   type ConsoleChoiceOption,
   type ConsoleChoicesMessage,
 } from './logic/chat';
+import { NetworkCard } from './NetworkCard';
 import { OutputPanel } from './OutputPanel';
 import { RiskPlanCard } from './RiskPlanCard';
 
@@ -36,6 +37,8 @@ export interface ChatThreadProps {
     plan?: ConsoleCommandPlan,
     planMessageId?: string,
   ) => void;
+  speedTestBusy: boolean;
+  onRunSpeedTest: (messageId: string) => void;
 }
 
 function MessageShell({
@@ -188,6 +191,8 @@ export function ChatThread({
   onClearOutput,
   onChoice,
   onRunSubfolder,
+  speedTestBusy,
+  onRunSpeedTest,
 }: ChatThreadProps): React.ReactElement {
   return (
     <div className="space-y-3" data-testid="console-chat-thread">
@@ -267,6 +272,14 @@ export function ChatThread({
             )}
 
             {message.kind === 'choices' && <ChoicesCard message={message} onChoice={onChoice} />}
+
+            {message.kind === 'network' && (
+              <NetworkCard
+                message={message}
+                busy={speedTestBusy}
+                onRunSpeedTest={() => onRunSpeedTest(message.id)}
+              />
+            )}
           </motion.div>
         );
       })}
