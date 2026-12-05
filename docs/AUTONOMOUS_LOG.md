@@ -219,3 +219,71 @@ Phase start was `edb7983`; tag `phase-8-done` remains there.
   on top of native drag-region behavior).
 - Whether to port the remaining 492 LPC rows and the deferred chat intents (file/git/tool
   skills) in a later phase.
+
+## Phase 9 - Real flashcards (implementation evidence; final audit pending)
+
+Commits on local `main`: `3841258` + `3022748` (9a reader), `4e13834` (9b shared SM-2 and
+parity report), `54404da` (9c/9d real service + verified import), plus the 9e commit.
+No push or tag yet.
+
+### 9a - Read-only source reader (RAN)
+- `src/engines/studyflash/import/reader.ts` (+ split `legacyTables.ts`) opens a copied
+  StudyFlash SQLite database read-only, runs `PRAGMA quick_check`, maps years/semesters/
+  courses/topics/cards/reviews/sessions/tags/media, and preserves unmapped columns in
+  `legacy_json`.
+- Fixture tests cover duplicates, missing fields, orphans, invalid dates/ratings/numbers,
+  BOM/replacement characters, unsupported media and unknown columns. `npm test` was green.
+- Real source inspected **read-only from a copy** at
+  `C:\Users\tobil\Desktop\Projects\StudyFlash\server\studyflash.db` plus its `-wal`/`-shm`.
+  Counts: 2 years, 2 semesters, 2 courses, 2 topics, 0 cards, 0 reviews, 0 sessions. Source
+  hashes before/after copy: db `5C9DEC18...`, wal `2DBA0521...`, shm `4FAB4A29...` (unchanged).
+- The original database was never opened for writing; generated fixture databases are used
+  for deterministic tests.
+
+### 9b - One shared SM-2 module and parity (RAN; Needs decision)
+- `src/engines/studyflash/sm2.ts` is the only runtime SM-2 implementation; all UI/store
+  imports point at it. Legacy code copied verbatim to `test/fixtures/legacy-sm2.js` with
+  StudyFlash commit `3512f98c...` and source SHA-256 `821687F2...`.
+- 320 generated inputs: 59 exact matches, 261 divergences, 0 unclassified. Causes: Again
+  interval (80), Again quality map (64), Easy bonus (76), first/second review (5), Good
+  growth guard (22), Hard policy (78), Hard sub-day reset (30). Full table and the three
+  options are in `docs/audit/studyflash-SM2-PARITY.md`. No legacy behaviour was changed.
+- **Needs decision (Tobi):** keep Soren's engine, port the legacy policy, or add a per-card
+  scheduler flag.
+
+### 9c - Dry-run, backup, one transaction, verification, idempotence (RAN)
+- Main copies the chosen `.db` + sidecars to the OS temp directory, hashes the original
+  before/after, and returns a token-bound dry-run report (counts, anomalies, duplicates,
+  unknown columns, sample ids). Confirm re-checks the original hash and the reviewed copy
+  fingerprint, writes a `VACUUM INTO` backup under `<userData>/storage/backups/`, imports in
+  one transaction and verifies counts, sample cards, review totals and the source hash.
+- Deterministic `sf-*` ids make a second import insert zero rows; the test asserts the
+  second run reports 9 skipped rows and leaves 2 cards / 2 reviews / 1 session.
+- Tests: `store.test.ts` (3), `importManager.test.ts` (4), `flashcardsIpc.test.ts` (5).
+
+### 9d - Real service + exports + dropped code (RAN)
+- Electron now selects `RealFlashcardsService` over typed IPC; browser preview/tests keep
+  `MockFlashcardsService`. `flashcardsServiceContract.test.ts` runs the same core contract
+  against both and exercises the real import end-to-end.
+- Migration v4 adds `flashcards_nodes`, `flashcards_cards`, `flashcards_reviews`,
+  `flashcards_settings` and `flashcards_legacy_sessions`; save/import are single transactions.
+- CSV and Anki TSV exports are unchanged and still available in the library pane.
+- The simulated `studyflash` supervisor entry was removed from `SUPERVISED_SERVICE_IDS`;
+  `scripts/service-worker.mjs` now backs only the remaining console/storage placeholders.
+- Dropped PWA service worker, IndexedDB snapshot cache, pending-review queue and offline
+  sync are recorded in `docs/audit/studyflash-DROPPED.md`.
+
+### 9e - 10k-card review start (MEASURED)
+- `flashcards.perf.test.ts`: 30 runs on 10,000 cards. All-due: median 0.12 ms, p95 0.36 ms,
+  max 1.98 ms. Only-10-due (full scan): median 1.09 ms, p95 3.07 ms, max 3.91 ms. Budget
+  500 ms. Method and numbers in `docs/audit/studyflash-PERF.md`.
+
+### Gates at this point (RAN)
+- `npm run lint`: 0 errors, boundaries passed.
+- `npm test`: 80 files / 358 tests passed.
+- `npm run test:perf`: 5 files / 5 tests passed.
+
+### Not yet done
+- Full Phase 9 audit (Steps 1-7 + P9), clean `npm ci`, rebuild/reinstall installer,
+  packaged Flashcards import dry-run + one review, zero-console-error capture, child-kill
+  proof, push and `phase-9-done` tag. 9c/9d currently have no packaged evidence.

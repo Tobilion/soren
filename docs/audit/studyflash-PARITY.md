@@ -36,6 +36,7 @@ Every dependency on `node:sqlite` gets a **packages.zip-style snapshot test**: r
 | Leech (threshold 5, fail_count) | `server/src/leech.js` + schema | ported | ported | `isCardLeech` unit tests |
 | Import flow | n/a (existing DB is native) | `Open ServerDB → Copy → Import (dry-run → confirm)` flow in Phase 9 | new | round-trip: counts + sample cards + review totals |
 | Real service | Express routes + SQLite server | `RealFlashcardsService` over typed IPC → `flashcards_*` SQLite tables | ported | same contract test for `MockFlashcardsService` and `RealFlashcardsService` |
+| 10k review start | n/a | in-memory queue + session creation | measured | `docs/audit/studyflash-PERF.md`; max 3.91 ms vs 500 ms budget |
 
 ## 4. Known UI additions (Stage A mock lacks) — decided in Phase 9
 
