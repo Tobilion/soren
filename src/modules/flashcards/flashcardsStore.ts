@@ -25,7 +25,7 @@ import {
   type UndoReviewSnapshot,
 } from './logic/reviewTransitions';
 import { buildStudySessionQueue, sanitizeImageDataUrl } from './logic/session';
-import { DEFAULT_EASE_FACTOR, DEFAULT_LEECH_THRESHOLD } from './logic/sm2';
+import { DEFAULT_EASE_FACTOR, DEFAULT_LEECH_THRESHOLD } from '@/engines/studyflash/sm2';
 import { canMoveNode, computeDeleteNodePlan } from './logic/tree';
 
 export type FlashcardsViewMode = 'study' | 'library';

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import type { FlashcardItem, FlashcardNode } from '@/services/flashcards/flashcards.types';
 import { Badge, Button, EmptyState, Input, pushToast, Toggle } from '@/ui/primitives';
 import { exportFlashcardsAnkiTsv, exportFlashcardsCsv } from './logic/csv';
-import { isCardLeech } from './logic/sm2';
+import { isCardLeech } from '@/engines/studyflash/sm2';
 import {
   COLLECTION_KIND_LABEL,
   computeCourseMasteryBars,

@@ -9,7 +9,7 @@ import {
   MIN_EASE_FACTOR,
   previewNextIntervals,
   reviewCardSM2,
-} from '../logic/sm2';
+} from '@/engines/studyflash/sm2';
 import { useFlashcardsStore } from '../flashcardsStore';
 
 describe('Flashcards SM-2 engine', () => {

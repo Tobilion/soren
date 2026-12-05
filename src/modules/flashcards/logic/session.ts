@@ -1,5 +1,5 @@
 import type { FlashcardItem, FlashcardNode } from '@/services/flashcards/flashcards.types';
-import { DEFAULT_LEECH_THRESHOLD, isCardLeech } from './sm2';
+import { DEFAULT_LEECH_THRESHOLD, isCardLeech } from '@/engines/studyflash/sm2';
 import { getDescendantTopicIds } from './tree';
 
 export interface StudySessionOptions {

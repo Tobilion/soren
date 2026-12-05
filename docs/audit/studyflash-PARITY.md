@@ -9,7 +9,7 @@ Every dependency on `node:sqlite` gets a **packages.zip-style snapshot test**: r
 |---|---|---|---|---|
 | Decks: Year → Semester → Course → Topic (CRUD) | `server/src/routes/hierarchy.js`, `client/src/views/Browse.jsx` | Same routes/endpoints ported | ported | parity via API snapshot |
 | Cards (front/back, tags, notes links) | `server/src/db.js`, routes | same schema superset | ported | counts + sample card hash |
-| SM-2 engine | `server/src/sm2.js` | `src/engines/studyflash/sm2.ts` — ONE shared module (no duplicate) | ported | **parity test: legacy SM-2 on ≥ 200 generated inputs vs Soren's — log/ask Tobi on ANY divergence (do not silently fix)** |
+| SM-2 engine | `server/src/sm2.js` | `src/engines/studyflash/sm2.ts` — ONE shared module (no duplicate) | adapted — divergences documented, Needs decision | **parity test: legacy SM-2 on 320 generated inputs vs Soren's — 261 divergent rows classified; see `docs/audit/studyflash-SM2-PARITY.md` (do not silently fix)** |
 | Review flow | `server/src/routes/review.js`, `client/src/views/Review.jsx` | Same semantics: due cards, scopes, cap, cram, Again-requeue-at-end, ratings 1–4 keys | ported | snapshot (counts + review_log totals) |
 | Rating → next-interval previews | `server/src/sm2.js` `previewIntervals` + client mirror | client preview (same logic) | ported | |
 | Streaks (current/longest) | `server/src/routes/dashboard.js` + `client/src/statsLocal.js` (duplicated — document) | `src/engines/studyflash/stats.ts` shared | ported | |

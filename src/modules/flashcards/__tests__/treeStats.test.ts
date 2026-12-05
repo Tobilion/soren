@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FlashcardItem, FlashcardNode } from '@/services/flashcards/flashcards.types';
 import { buildStudySessionQueue } from '../logic/session';
-import { DAY_MS } from '../logic/sm2';
+import { DAY_MS } from '@/engines/studyflash/sm2';
 import { build26WeekHeatmap, computeStudyStreak, toLocalDateKey } from '../logic/stats';
 import {
   canMoveNode,

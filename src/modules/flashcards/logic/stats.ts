@@ -1,5 +1,5 @@
 import type { FlashcardItem, ReviewLogEntry } from '@/services/flashcards/flashcards.types';
-import { DAY_MS } from './sm2';
+import { DAY_MS } from '@/engines/studyflash/sm2';
 
 export interface HeatmapCell {
   dateKey: string;

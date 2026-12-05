@@ -5,7 +5,7 @@ import type {
   ReviewLogEntry,
 } from '@/services/flashcards/flashcards.types';
 import { sanitizeImageDataUrl } from './session';
-import { reviewCardSM2 } from './sm2';
+import { reviewCardSM2 } from '@/engines/studyflash/sm2';
 
 export interface UndoReviewSnapshot {
   card: FlashcardItem;

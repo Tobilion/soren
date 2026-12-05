@@ -1,10 +1,13 @@
 import type { FlashcardItem, FlashcardRating } from '@/services/flashcards/flashcards.types';
 
 /**
- * RECONCILE_WITH_STUDYFLASH:
- * Internal ratings are 0..3 matching StudyFlash POST /review/:cardId
- * (0 = Again, 1 = Hard, 2 = Good, 3 = Easy).
- * Exact SM-2 quality mappingParity must be verified in Stage B against StudyFlash source.
+ * Shared SM-2 scheduling engine (Phase 9b).
+ *
+ * Internal ratings are 0..3, matching StudyFlash's POST /review/:cardId
+ * (0 = Again, 1 = Hard, 2 = Good, 3 = Easy). The quality map and the
+ * scheduling policy intentionally differ from StudyFlash's legacy engine;
+ * every divergence is measured by sm2.parity.test.ts and documented in
+ * docs/audit/studyflash-SM2-PARITY.md. Do not change one side silently.
  */
 export const RATING_TO_QUALITY: Record<FlashcardRating, number> = {
   0: 1,

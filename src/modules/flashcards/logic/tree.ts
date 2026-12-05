@@ -3,7 +3,7 @@ import type {
   FlashcardItem,
   FlashcardNode,
 } from '@/services/flashcards/flashcards.types';
-import { isCardMastered } from './sm2';
+import { isCardMastered } from '@/engines/studyflash/sm2';
 
 export const COLLECTION_KIND_ORDER: Record<CollectionKind, number> = {
   year: 0,

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import type { FlashcardRating } from '@/services/flashcards/flashcards.types';
 import { Badge, Button, EmptyState } from '@/ui/primitives';
 import { renderFlashcardMarkdown } from './logic/markdown';
-import { isCardLeech, previewNextIntervals } from './logic/sm2';
+import { isCardLeech, previewNextIntervals } from '@/engines/studyflash/sm2';
 import { build26WeekHeatmap, computeRetentionAndForecast, computeStudyStreak } from './logic/stats';
 import { getBreadcrumbPath } from './logic/tree';
 import { useFlashcardsStore } from './flashcardsStore';
