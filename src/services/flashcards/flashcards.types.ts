@@ -11,6 +11,8 @@ export const FlashcardNodeSchema = z.object({
   name: z.string().min(1),
   createdAt: z.number(),
   updatedAt: z.number(),
+  /** Raw source columns that have no Soren field (Phase 9 import). */
+  legacyJson: z.string().optional(),
 });
 export type FlashcardNode = z.infer<typeof FlashcardNodeSchema>;
 
@@ -39,6 +41,8 @@ export const FlashcardItemSchema = z.object({
   suspended: z.boolean().default(false),
   createdAt: z.number(),
   updatedAt: z.number(),
+  /** Raw source columns that have no Soren field (Phase 9 import). */
+  legacyJson: z.string().optional(),
 });
 export type FlashcardItem = z.infer<typeof FlashcardItemSchema>;
 
@@ -56,6 +60,8 @@ export const ReviewLogEntrySchema = z.object({
   prevReps: z.number().int(),
   nextReps: z.number().int(),
   prevLapses: z.number().int(),
+  /** Raw source columns that have no Soren field (Phase 9 import). */
+  legacyJson: z.string().optional(),
 });
 export type ReviewLogEntry = z.infer<typeof ReviewLogEntrySchema>;
 
