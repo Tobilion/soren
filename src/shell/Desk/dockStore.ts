@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getAllApps, getApp, getTool } from '@/core/registry';
 import { STORAGE_KEYS } from '@/core/storage';
 import { getServices } from '@/services';
-import type { IconId } from '@/contract';
+import { DockVisibilitySchema, type DockVisibility, type IconId } from '@/contract';
 
 export type DockEntryKind = 'app' | 'tool';
 
@@ -17,6 +17,9 @@ export type DockEntry = z.infer<typeof DockEntrySchema>;
 export const DockConfigSchema = z.object({
   version: z.literal(1),
   entries: z.array(DockEntrySchema),
+  // Older saved configs omit visibility; the Phase 8h default is Always show.
+  // `.catch` also keeps saved entries usable if a hand-edited value is invalid.
+  visibility: DockVisibilitySchema.catch('always'),
 });
 export type DockConfig = z.infer<typeof DockConfigSchema>;
 
@@ -155,6 +158,7 @@ export function computeDockLayout(opts: {
 
 interface DockStore {
   entries: DockEntry[];
+  visibility: DockVisibility;
   hydrated: boolean;
   hydrate: () => Promise<void>;
   reconcileWithRegistry: () => void;
@@ -162,31 +166,38 @@ interface DockStore {
   unpinTool: (toolId: string) => void;
   isToolPinned: (toolId: string) => boolean;
   toggleHidden: (kind: DockEntryKind, id: string) => void;
+  setVisibility: (visibility: DockVisibility) => void;
   reorderEntry: (fromIndex: number, toIndex: number) => void;
   resetDock: () => void;
 }
 
 export const useDockStore = create<DockStore>((set, get) => {
-  const persist = (entries: DockEntry[]) => {
-    void getServices().storage.set<DockConfig>(STORAGE_KEYS.DOCK, { version: 1, entries });
+  const persist = (entries: DockEntry[], visibility: DockVisibility = get().visibility) => {
+    void getServices().storage.set<DockConfig>(STORAGE_KEYS.DOCK, {
+      version: 1,
+      entries,
+      visibility,
+    });
   };
 
   return {
     entries: [],
+    visibility: 'always',
     hydrated: false,
 
     hydrate: async () => {
       const res = await getServices().storage.get<unknown>(STORAGE_KEYS.DOCK);
       if (!res.ok || res.value === null) {
         const defaults = buildDefaultDockEntries();
-        set({ entries: defaults, hydrated: true });
+        set({ entries: defaults, visibility: 'always', hydrated: true });
         return;
       }
       const parsed = DockConfigSchema.safeParse(res.value);
       const reconciled = reconcileDockEntries(parsed.success ? parsed.data.entries : null);
-      set({ entries: reconciled, hydrated: true });
+      const visibility = parsed.success ? parsed.data.visibility : 'always';
+      set({ entries: reconciled, visibility, hydrated: true });
       if (!parsed.success) {
-        persist(reconciled);
+        persist(reconciled, visibility);
       }
     },
 
@@ -227,6 +238,11 @@ export const useDockStore = create<DockStore>((set, get) => {
       );
       set({ entries: next });
       persist(next);
+    },
+
+    setVisibility: (visibility) => {
+      set({ visibility });
+      persist(get().entries, visibility);
     },
 
     reorderEntry: (fromIndex, toIndex) => {

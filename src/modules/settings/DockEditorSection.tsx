@@ -1,11 +1,14 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, RotateCcw, Trash2 } from 'lucide-react';
+import type { DockVisibility } from '@/contract';
 import { getApp, getTool } from '@/core/registry';
 import { entryKey, useDockStore } from '@/shell/Desk/dockStore';
-import { Badge, Button, pushToast } from '@/ui/primitives';
+import { Badge, Button, pushToast, Segmented } from '@/ui/primitives';
 
 export function DockEditorSection(): React.ReactElement {
   const entries = useDockStore((s) => s.entries);
+  const visibility = useDockStore((s) => s.visibility);
+  const setVisibility = useDockStore((s) => s.setVisibility);
   const reorderEntry = useDockStore((s) => s.reorderEntry);
   const toggleHidden = useDockStore((s) => s.toggleHidden);
   const unpinTool = useDockStore((s) => s.unpinTool);
@@ -35,6 +38,29 @@ export function DockEditorSection(): React.ReactElement {
         >
           <RotateCcw className="w-3.5 h-3.5 mr-1" /> Reset Dock
         </Button>
+      </div>
+
+      <div
+        data-testid="settings-dock-visibility"
+        className="flex items-center justify-between gap-3 flex-wrap rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+      >
+        <div className="min-w-0">
+          <span className="text-xs font-medium text-[var(--text)]">Visibility</span>
+          <p className="text-xs text-[var(--text-muted)]">
+            Auto-hide reveals the Dock when you move the pointer to the bottom edge or focus it
+            with the keyboard.
+          </p>
+        </div>
+        <Segmented<DockVisibility>
+          ariaLabel="Dock visibility"
+          value={visibility}
+          onValueChange={setVisibility}
+          options={[
+            { value: 'always', label: 'Always show' },
+            { value: 'auto-hide', label: 'Auto-hide' },
+            { value: 'hidden', label: 'Hidden' },
+          ]}
+        />
       </div>
 
       <div className="space-y-1.5">

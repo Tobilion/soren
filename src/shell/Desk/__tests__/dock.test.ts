@@ -40,6 +40,21 @@ describe('Dock Store & overflow reconciliation', () => {
     expect(await getServices().storage.get(STORAGE_KEYS.DOCK)).toBeDefined();
   });
 
+  it('defaults visibility to always for older configs and persists an explicit choice', async () => {
+    const storage = new MockStorageService();
+    await storage.set(STORAGE_KEYS.DOCK, { version: 1, entries: [] });
+    setServices({ storage });
+
+    await useDockStore.getState().hydrate();
+    expect(useDockStore.getState().visibility).toBe('always');
+
+    useDockStore.getState().setVisibility('auto-hide');
+    expect(useDockStore.getState().visibility).toBe('auto-hide');
+
+    const saved = await storage.get<{ visibility?: string }>(STORAGE_KEYS.DOCK);
+    expect(saved.ok && saved.value?.visibility).toBe('auto-hide');
+  });
+
   it('caps visible items at 9, pushes extras to overflow, and keeps hidden items visible while running', () => {
     const entries = Array.from({ length: 11 }, (_, i) => ({
       id: i === 0 ? 'notes' : i === 1 ? 'reminders' : i === 2 ? 'flashcards' : 'toolbox',
@@ -108,16 +123,12 @@ describe('Dock Store & overflow reconciliation', () => {
       }),
     ).toEqual({ type: 'move-focus', nextIndex: 7 });
 
-    expect(
-      buildDockItemMenuSpecs({ kind: 'tool', isFocused: false, hidden: false }),
-    ).toEqual([
+    expect(buildDockItemMenuSpecs({ kind: 'tool', isFocused: false, hidden: false })).toEqual([
       { id: 'open', label: 'Open' },
       { id: 'unpin', label: 'Unpin from dock' },
     ]);
 
-    expect(
-      buildDockItemMenuSpecs({ kind: 'app', isFocused: false, hidden: false }),
-    ).toEqual([
+    expect(buildDockItemMenuSpecs({ kind: 'app', isFocused: false, hidden: false })).toEqual([
       { id: 'open', label: 'Open' },
       { id: 'hide', label: 'Hide from dock' },
     ]);

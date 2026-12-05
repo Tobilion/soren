@@ -44,6 +44,7 @@ import { registerServiceIpcHandlers } from './services/supervisorIpc';
 import { recoverDatabase, type RecoveryDecision } from './storage/recovery';
 import { createDndController, registerDndIpcHandlers, type DndController } from './notifications/dnd';
 import { createWindow } from './window/createWindow';
+import { registerWindowChromeIpcHandlers } from './window/windowChromeIpc';
 import { focusWindow } from './window/windowFocus';
 import { installSingleInstance } from './window/singleInstance';
 import { readWindowState, saveWindowState, setMainWindow } from './window/windowState';
@@ -60,6 +61,13 @@ import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
 app.setAppUserModelId('com.tobil.soren');
+
+// Packaged verification launches with an isolated, throwaway userData folder so
+// it never reads or overwrites a real profile. Main-only launch hook; the
+// renderer cannot set it and it has no effect unless the environment variable
+// is present. The caller creates the directory before launching Soren.
+const e2eUserData = process.env.SOREN_E2E_USER_DATA;
+if (e2eUserData) app.setPath('userData', path.resolve(e2eUserData));
 
 // Single instance: the second launch focuses the first window.
 const gotTheLock = installSingleInstance(app, () => {
@@ -277,6 +285,7 @@ app.whenReady().then(async () => {
   mainWindow = createWindow({ x, y, width, height });
   setMainWindow(mainWindow);
   saveWindowState(mainWindow);
+  registerWindowChromeIpcHandlers(() => mainWindow);
 
   // Close-to-tray: prevent the default close and keep Soren running via the tray.
   const win = mainWindow;

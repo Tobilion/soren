@@ -16,6 +16,7 @@ import {
 } from '@/shell/Notifications/notificationStore';
 import { useShortcutStore } from '@/shell/shortcuts/shortcutStore';
 import { LogoReveal } from '@/shell/Splash/LogoReveal';
+import { useTitleBarOverlay } from '@/shell/chrome/useTitleBarOverlay';
 import { useWindowSettingsStore } from '@/shell/chrome/windowSettingsStore';
 import { useThemeStore } from '@/shell/theme/themeStore';
 import { FocusScreenOverlay, startDailyAppSchedulers } from '@/modules/registerAll';
@@ -32,6 +33,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 export function Desktop(): React.ReactElement {
+  useTitleBarOverlay();
   const hydrateWindowSettings = useWindowSettingsStore((s) => s.hydrate);
   const hydrateTheme = useThemeStore((s) => s.hydrate);
   const setThemeId = useThemeStore((s) => s.setThemeId);

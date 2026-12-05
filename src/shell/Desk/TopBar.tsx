@@ -85,7 +85,10 @@ export function TopBar(): React.ReactElement {
       : 'Services ready';
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-[var(--z-topbar)] h-9 px-4 flex items-center justify-between select-none border-b border-[var(--border)] bg-[var(--topbar-bg)] backdrop-blur-[var(--glass-blur)]">
+    <header
+      data-testid="soren-topbar"
+      className="soren-titlebar fixed top-0 left-0 right-0 z-[var(--z-topbar)] h-9 px-4 flex items-center justify-between select-none border-b border-[var(--border)] bg-[var(--topbar-bg)] backdrop-blur-[var(--glass-blur)]"
+    >
       <div className="flex items-center gap-3 shrink-0">
         <div className="flex items-center gap-2">
           <span
@@ -118,7 +121,10 @@ export function TopBar(): React.ReactElement {
         />
       </div>
 
-      <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] shrink-0">
+      <div
+        data-topbar-right="true"
+        className="flex items-center gap-2 text-xs text-[var(--text-muted)] shrink-0"
+      >
         {focusClockLabel && activeFocus && (
           <button
             type="button"

@@ -94,6 +94,12 @@
     var(--shadow-md);
 }
 
+.soren-dock-motion {
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    translate var(--dur-base) var(--ease-out);
+}
+
 .soren-dock-surface {
   background-color: var(--dock-bg);
   backdrop-filter: blur(var(--glass-blur));
@@ -280,6 +286,26 @@
   vertical-align: middle;
 }
 
+/* Phase 8h: merge the native title bar into the Soren TopBar.
+ * Windows/Linux draw their controls above the page in the Window Controls
+ * Overlay; reserve the exact titlebar-area geometry so no TopBar content is
+ * drawn under them. macOS is not a packaged build target today; if it is added,
+ * reserve traffic-light space with a platform-specific left inset. */
+.soren-titlebar {
+  -webkit-app-region: drag;
+  app-region: drag;
+  padding-left: min(96px, max(1rem, env(titlebar-area-x, 0px)));
+  padding-right: min(
+    160px,
+    max(1rem, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)))
+  );
+}
+
+.soren-titlebar :is(button, a, input, textarea, select, [role='button'], [data-no-drag]) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
 /* WindowChrome hover & forced-colors accessibility */
 .soren-chrome-btn {
   transition:
@@ -363,4 +389,3 @@
 .soren-heat-4 {
   background-color: var(--accent);
 }
-

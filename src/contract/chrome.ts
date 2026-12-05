@@ -12,6 +12,9 @@ export type PlatformOS = z.infer<typeof PlatformOsSchema>;
 export const LaunchSizePresetSchema = z.enum(['compact', 'comfortable', 'large']);
 export type LaunchSizePreset = z.infer<typeof LaunchSizePresetSchema>;
 
+export const DockVisibilitySchema = z.enum(['always', 'auto-hide', 'hidden']);
+export type DockVisibility = z.infer<typeof DockVisibilitySchema>;
+
 export const WindowSettingsSchema = z.object({
   version: z.literal(1).default(1),
   style: WindowChromeStyleSchema.default('mac'),

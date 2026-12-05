@@ -41,6 +41,11 @@ export function sanitizeWorkspaceWindows(
   const clamped = windows
     .filter((w) => Boolean(getApp(w.appId)))
     .map((w) => {
+      // Snapped/fullscreen windows store their last pixel rect; recompute it for
+      // the current canvas so a restored maximized window still fills the desk.
+      if (isSnappedMode(w.mode)) {
+        return { ...w, ...computeSnapRect(w.mode, canvas), workspaceId };
+      }
       const appMin = getMinSizeForApp(w.appId, w.toolId);
       const minSize = w.mode === 'compact' ? { w: 260, h: 160 } : appMin;
       return clampWindowToCanvas({ ...w, workspaceId }, canvas, minSize);

@@ -25,7 +25,9 @@ if (!fs.existsSync(exe)) {
 // Throwaway project used by the packaged Console path. It never lives in the repo.
 const e2eRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'soren-console-e2e-'));
 const projectDir = path.join(e2eRoot, 'soren-e2e-app');
+const userDataDir = path.join(e2eRoot, 'user-data');
 fs.mkdirSync(projectDir, { recursive: true });
+fs.mkdirSync(userDataDir, { recursive: true });
 fs.writeFileSync(
   path.join(projectDir, 'package.json'),
   JSON.stringify(
@@ -59,7 +61,11 @@ const portFile = path.join(projectDir, 'soren-e2e.port');
 const child = spawn(exe, [`--remote-debugging-port=${port}`], {
   cwd: root,
   stdio: 'ignore',
-  env: { ...process.env, SOREN_E2E_PICK_FOLDER: projectDir },
+  env: {
+    ...process.env,
+    SOREN_E2E_PICK_FOLDER: projectDir,
+    SOREN_E2E_USER_DATA: userDataDir,
+  },
 });
 
 function stopApp() {
@@ -240,6 +246,34 @@ try {
     })`),
   );
 
+  // Phase 8h: the Soren TopBar is the native title bar. Prove it is present,
+  // reserves room for the OS window controls, and that the outer-window
+  // maximize IPC works (native double-click is provided by the drag region).
+  const chrome = JSON.parse(
+    await evaluate(`JSON.stringify((() => {
+      const bar = document.querySelector('[data-testid="soren-topbar"]');
+      const right = document.querySelector('[data-topbar-right="true"]');
+      const dock = document.querySelector('[data-testid="soren-dock"]');
+      if (!bar) return { topbar: false };
+      const style = getComputedStyle(bar);
+      return {
+        topbar: true,
+        height: bar.getBoundingClientRect().height,
+        paddingLeft: parseFloat(style.paddingLeft) || 0,
+        paddingRight: parseFloat(style.paddingRight) || 0,
+        drag: style.getPropertyValue('-webkit-app-region') || (style.webkitAppRegion || ''),
+        rightEdge: right ? right.getBoundingClientRect().right : 0,
+        viewport: window.innerWidth,
+        dock: Boolean(dock),
+        dockVisibility: dock ? dock.getAttribute('data-dock-visibility') : null,
+      };
+    })())`),
+  );
+  const outerBefore = await evaluate(`window.soren.invoke('window:state', {})`);
+  const outerToggled = await evaluate(`window.soren.invoke('window:toggleMaximize', {})`);
+  await sleep(500);
+  const outerRestored = await evaluate(`window.soren.invoke('window:toggleMaximize', {})`);
+
   // Phase 7: open the Network App and exercise every tab; errors are collected below.
   await evaluate(
     `(() => {
@@ -291,12 +325,78 @@ try {
       return last ? last.getAttribute('data-testid').replace('console-project-item-', '') : null;
     })()`,
   );
-  const phrase = `start the dev server for ${projectId ?? 'soren-e2e-app'}`;
+
+  // Phase 8h: keyboard-only composer path. Shift+Enter must insert a newline;
+  // Enter must send without clicking the button.
+  const composerFocused = await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="console-command-input"]');
+    if (!input) return false;
+    input.focus();
+    return document.activeElement === input;
+  })()`);
+  await send('Input.insertText', { text: 'keyboard check' });
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+    modifiers: 8,
+  });
+  await send('Input.dispatchKeyEvent', {
+    type: 'char',
+    key: 'Enter',
+    code: 'Enter',
+    text: '\r',
+    unmodifiedText: '\r',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+    modifiers: 8,
+  });
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+    modifiers: 8,
+  });
+  const shiftNewline = await evaluate(`(() => {
+    const input = document.querySelector('[data-testid="console-command-input"]');
+    return Boolean(input && input.value.includes('\\n'));
+  })()`);
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  });
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  });
+  const keyboardSent = await waitFor(
+    `(() => {
+      const input = document.querySelector('[data-testid="console-command-input"]');
+      if (!input || input.value !== '') return false;
+      return [...document.querySelectorAll('[data-message-kind="text"]')].some(
+        (el) => (el.textContent || '').includes('keyboard check'),
+      );
+    })()`,
+    10_000,
+  );
+
+  const phrase = 'run the site';
   const typed = await evaluate(
     `(() => {
       const input = document.querySelector('[data-testid="console-command-input"]');
       if (!input) return false;
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      const proto = input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
       setter.call(input, ${JSON.stringify(phrase)});
       input.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
@@ -334,6 +434,221 @@ try {
   const firstListenerGone = firstPid && firstPort
     ? await waitForListener(firstPid, firstPort, false)
     : false;
+
+  // Phase 8h: maximize the Console workspace window, then switch the Dock
+  // between Always / Auto-hide / Hidden and prove the window inset follows.
+  const readDock = async () =>
+    JSON.parse(
+      await evaluate(`JSON.stringify((() => {
+        const dock = document.querySelector('[data-testid="soren-dock"]');
+        return {
+          present: Boolean(dock),
+          visibility: dock ? dock.getAttribute('data-dock-visibility') : null,
+          revealed: dock ? dock.getAttribute('data-dock-revealed') : null,
+          hoverZone: Boolean(document.querySelector('[data-testid="dock-hover-zone"]')),
+        };
+      })())`),
+    );
+  const readConsoleRect = async () =>
+    JSON.parse(
+      await evaluate(`JSON.stringify((() => {
+        const win = document.querySelector('section[data-app-id="console"]');
+        if (!win) return null;
+        const rect = win.getBoundingClientRect();
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          height: rect.height,
+          viewport: window.innerHeight,
+        };
+      })())`),
+    );
+  const setDockVisibility = async (label) => {
+    const clicked = await evaluate(`(() => {
+      const group = document.querySelector('[data-testid="settings-dock-visibility"] [role="radiogroup"]');
+      const btn = group
+        ? [...group.querySelectorAll('button[role="radio"]')].find(
+            (b) => (b.textContent || '').trim() === ${JSON.stringify(label)},
+          )
+        : null;
+      btn?.click();
+      return Boolean(btn);
+    })()`);
+    await sleep(350);
+    return clicked;
+  };
+
+  let maximizeResult = JSON.parse(
+    await evaluate(`JSON.stringify((() => {
+      const win = document.querySelector('section[data-app-id="console"]');
+      const btn = win
+        ? [...win.querySelectorAll('button')].find((b) =>
+            /^(Maximize|Restore) window/.test(b.getAttribute('aria-label') || ''),
+          )
+        : null;
+      if (!btn) return { clicked: false, already: false };
+      const already = (btn.getAttribute('aria-label') || '').startsWith('Restore');
+      if (!already) btn.click();
+      return { clicked: true, already };
+    })())`),
+  );
+  if (maximizeResult.already) {
+    // A restored layout can start fullscreen with stale pixel geometry. Restore
+    // it first, then maximize through the UI so the canvas inset is applied.
+    await sleep(300);
+    const maximizedAfterRestore = await evaluate(`(() => {
+      const win = document.querySelector('section[data-app-id="console"]');
+      const btn = win
+        ? [...win.querySelectorAll('button')].find((b) =>
+            (b.getAttribute('aria-label') || '').startsWith('Maximize window'),
+          )
+        : null;
+      btn?.click();
+      return Boolean(btn);
+    })()`);
+    maximizeResult = { ...maximizeResult, maximizedAfterRestore };
+  }
+  await sleep(450);
+  const consoleRectAlways = await readConsoleRect();
+
+  const settingsOpened = await evaluate(`(() => {
+    const dock = document.querySelector('button[data-dock-btn="true"][data-dock-key="app:settings"]');
+    dock?.click();
+    return Boolean(dock);
+  })()`);
+  const settingsReady = await waitFor(
+    `Boolean(document.querySelector('nav[aria-label="Settings sections"]'))`,
+    10_000,
+  );
+  const layoutNavClicked = await evaluate(`(() => {
+    const nav = document.querySelector('nav[aria-label="Settings sections"]');
+    const btn = nav
+      ? [...nav.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Layout')
+      : null;
+    btn?.click();
+    return Boolean(btn);
+  })()`);
+  const dockSettingsVisible = await waitFor(
+    `Boolean(document.querySelector('[data-testid="settings-dock-visibility"]'))`,
+    10_000,
+  );
+
+  const autoHideClicked = await setDockVisibility('Auto-hide');
+  const dockAutoHide = await readDock();
+  const consoleRectAutoHide = await readConsoleRect();
+
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 8, button: 'none' });
+  const focusReveal = await evaluate(`(() => {
+    const btn = document.querySelector('[data-testid="soren-dock"] button');
+    if (!btn) return false;
+    btn.focus();
+    return true;
+  })()`);
+  const focusRevealed = await waitFor(
+    `document.querySelector('[data-testid="soren-dock"]')?.getAttribute('data-dock-revealed') === 'true'`,
+    3000,
+  );
+  const dockFocusRevealed = await readDock();
+
+  const dockBlurred = await evaluate(`(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    return true;
+  })()`);
+  const blurHidden = await waitFor(
+    `document.querySelector('[data-testid="soren-dock"]')?.getAttribute('data-dock-revealed') === 'false'`,
+    3000,
+  );
+  const dockAfterBlur = await readDock();
+
+  const hoverPoint = JSON.parse(
+    await evaluate(
+      `JSON.stringify({ x: Math.round(window.innerWidth / 2), y: window.innerHeight - 4 })`,
+    ),
+  );
+  const hoverDispatched = await evaluate(`(() => {
+    const zone = document.querySelector('[data-testid="dock-hover-zone"]');
+    return Boolean(zone);
+  })()`);
+  await send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: hoverPoint.x,
+    y: hoverPoint.y,
+    button: 'none',
+  });
+  const hoverRevealed = await waitFor(
+    `document.querySelector('[data-testid="soren-dock"]')?.getAttribute('data-dock-revealed') === 'true'`,
+    3000,
+  );
+  const dockHoverRevealed = await readDock();
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 8, button: 'none' });
+
+  const hiddenClicked = await setDockVisibility('Hidden');
+  const dockHidden = await readDock();
+  const consoleRectHidden = await readConsoleRect();
+
+  const alwaysClicked = await setDockVisibility('Always show');
+  const dockAlways = await readDock();
+  const consoleRectRestored = await readConsoleRect();
+
+  // Phase 8h: cycle all three themes while the overlay hook is active and
+  // confirm each one applies distinct token colors without renderer errors.
+  const initialTheme = await evaluate(
+    `document.documentElement.getAttribute('data-theme') || ''`,
+  );
+  const appearanceNavClicked = await evaluate(`(() => {
+    const nav = document.querySelector('nav[aria-label="Settings sections"]');
+    const btn = nav
+      ? [...nav.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Appearance')
+      : null;
+    btn?.click();
+    return Boolean(btn);
+  })()`);
+  const themeCardsReady = await waitFor(
+    `document.querySelectorAll('[data-theme-card]').length >= 3`,
+    10_000,
+  );
+  const themes = [];
+  for (const themeId of ['cream', 'graphite', 'midnight']) {
+    const clicked = await evaluate(`(() => {
+      const card = document.querySelector('[data-theme-card="${themeId}"]');
+      card?.click();
+      return Boolean(card);
+    })()`);
+    await sleep(250);
+    const probe = JSON.parse(
+      await evaluate(`JSON.stringify((() => {
+        const body = getComputedStyle(document.body);
+        return {
+          clicked: ${clicked},
+          theme: document.documentElement.getAttribute('data-theme') || '',
+          bg: body.backgroundColor,
+          text: body.color,
+        };
+      })())`),
+    );
+    themes.push(probe);
+  }
+  const themeRestored = await evaluate(`(() => {
+    const card = document.querySelector('[data-theme-card="${initialTheme}"]');
+    card?.click();
+    return Boolean(card);
+  })()`);
+  await sleep(250);
+  const themeAfterRestore = await evaluate(
+    `document.documentElement.getAttribute('data-theme') || ''`,
+  );
+
+  const settingsClosed = await evaluate(`(() => {
+    const win = document.querySelector('section[data-app-id="settings"]');
+    const btn = win
+      ? [...win.querySelectorAll('button')].find((b) =>
+          (b.getAttribute('aria-label') || '').startsWith('Close window'),
+        )
+      : null;
+    btn?.click();
+    return Boolean(btn);
+  })()`);
+  await sleep(300);
 
   // Start again, then quit Soren gracefully and prove the child tree is gone.
   if (fs.existsSync(pidFile)) fs.rmSync(pidFile);
@@ -378,6 +693,9 @@ try {
     added,
     projectVisible,
     projectId,
+    composerFocused,
+    shiftNewline,
+    keyboardSent,
     typed,
     planVisible,
     running,
@@ -388,6 +706,41 @@ try {
     stopped,
     firstPidGone,
     firstListenerGone,
+    chrome,
+    outerBefore,
+    outerToggled,
+    outerRestored,
+    maximizeResult,
+    consoleRectAlways,
+    settingsOpened,
+    settingsReady,
+    layoutNavClicked,
+    dockSettingsVisible,
+    autoHideClicked,
+    dockAutoHide,
+    consoleRectAutoHide,
+    focusReveal,
+    focusRevealed,
+    dockFocusRevealed,
+    dockBlurred,
+    blurHidden,
+    dockAfterBlur,
+    hoverDispatched,
+    hoverRevealed,
+    dockHoverRevealed,
+    hiddenClicked,
+    dockHidden,
+    consoleRectHidden,
+    alwaysClicked,
+    dockAlways,
+    consoleRectRestored,
+    initialTheme,
+    appearanceNavClicked,
+    themeCardsReady,
+    themes,
+    themeRestored,
+    themeAfterRestore,
+    settingsClosed,
     runningAgain,
     secondPid,
     secondPort,
@@ -418,6 +771,9 @@ try {
   if (!consoleUi.open) problems.push('Console window did not open');
   if (!added) problems.push('Console add-project button missing');
   if (!projectVisible || !projectId) problems.push('Registered project did not appear in Console');
+  if (!composerFocused) problems.push('Console composer could not be focused');
+  if (!shiftNewline) problems.push('Shift+Enter did not insert a newline');
+  if (!keyboardSent) problems.push('Enter did not send the composer message');
   if (!typed || !planVisible) problems.push('Console plan card did not appear');
   if (!running || !firstPid) problems.push('Dev server did not start from the Console UI');
   if (!firstListener) problems.push(`Dev server ${firstPid} did not listen on port ${firstPort}`);
@@ -425,6 +781,78 @@ try {
   if (!stopped) problems.push('Console Stop did not finish the run');
   if (!firstPidGone) problems.push(`Dev server process ${firstPid} survived Stop`);
   if (!firstListenerGone) problems.push(`Dev server port ${firstPort} stayed open after Stop`);
+  if (!chrome.topbar) problems.push('Soren TopBar missing');
+  if (chrome.height < 34 || chrome.height > 38) {
+    problems.push(`TopBar height ${chrome.height} is not 36px`);
+  }
+  if (chrome.paddingRight < 80) {
+    problems.push(`TopBar does not reserve OS control space (padding-right ${chrome.paddingRight})`);
+  }
+  if (!chrome.rightEdge || chrome.rightEdge > chrome.viewport - 80) {
+    problems.push('TopBar content sits under the OS window controls');
+  }
+  if (chrome.drag !== 'drag') problems.push(`TopBar drag region missing (${chrome.drag})`);
+  if (!chrome.dock || chrome.dockVisibility !== 'always') {
+    problems.push('Dock default is not Always');
+  }
+  if (!outerBefore || !outerToggled || outerToggled.maximized === outerBefore.maximized) {
+    problems.push('Outer window maximize IPC did not toggle');
+  }
+  if (!outerRestored || outerRestored.maximized !== outerBefore.maximized) {
+    problems.push('Outer window maximize IPC did not restore');
+  }
+  if (!maximizeResult.clicked) problems.push('Console maximize control missing');
+  if (!consoleRectAlways || consoleRectAlways.bottom > consoleRectAlways.viewport - 80) {
+    problems.push('Console window does not respect the always-visible Dock');
+  }
+  if (!settingsOpened || !settingsReady || !layoutNavClicked || !dockSettingsVisible) {
+    problems.push('Dock visibility setting did not render');
+  }
+  if (!autoHideClicked || dockAutoHide.visibility !== 'auto-hide') {
+    problems.push('Dock did not switch to Auto-hide');
+  }
+  if (!consoleRectAutoHide || consoleRectAutoHide.bottom > consoleRectAutoHide.viewport - 8) {
+    problems.push('Auto-hide Dock still reserves its full height');
+  }
+  if (!consoleRectAutoHide || consoleRectAutoHide.bottom < consoleRectAutoHide.viewport - 40) {
+    problems.push('Auto-hide Dock inset is larger than expected');
+  }
+  if (!focusReveal || !focusRevealed || dockFocusRevealed.revealed !== 'true') {
+    problems.push('Auto-hide Dock did not reveal on keyboard focus');
+  }
+  if (!dockBlurred || !blurHidden || dockAfterBlur.revealed !== 'false') {
+    problems.push('Auto-hide Dock did not hide after focus left');
+  }
+  if (!hoverDispatched || !hoverRevealed || dockHoverRevealed.revealed !== 'true') {
+    problems.push('Auto-hide Dock did not reveal on bottom-edge hover');
+  }
+  if (!hiddenClicked || dockHidden.present) problems.push('Hidden Dock is still rendered');
+  if (!consoleRectHidden || consoleRectHidden.bottom > consoleRectHidden.viewport - 8) {
+    problems.push('Hidden Dock still reserves its full height');
+  }
+  if (!alwaysClicked || !dockAlways.present || dockAlways.visibility !== 'always') {
+    problems.push('Dock did not switch back to Always show');
+  }
+  if (!consoleRectRestored || consoleRectRestored.bottom > consoleRectRestored.viewport - 80) {
+    problems.push('Console window did not restore the Always-show inset');
+  }
+  if (!appearanceNavClicked || !themeCardsReady) {
+    problems.push('Appearance theme cards did not render');
+  }
+  if (themes.length !== 3 || themes.some((t) => !t.clicked || !t.bg)) {
+    problems.push('Theme cards did not apply all three themes');
+  }
+  const themeIds = themes.map((t) => t.theme).join(',');
+  if (themeIds !== 'cream,graphite,midnight') {
+    problems.push(`Theme cycle resolved to ${themeIds}`);
+  }
+  if (new Set(themes.map((t) => t.bg)).size !== 3) {
+    problems.push('Theme backgrounds are not distinct');
+  }
+  if (!themeRestored || themeAfterRestore !== initialTheme) {
+    problems.push(`Theme did not restore (${initialTheme} -> ${themeAfterRestore})`);
+  }
+  if (!settingsClosed) problems.push('Settings window did not close');
   if (!runningAgain || !secondPid) problems.push('Second dev-server run did not start');
   if (!secondListener) problems.push(`Second dev server ${secondPid} did not listen`);
   if (!appExited) problems.push('Soren did not exit after Browser.close');

@@ -1,9 +1,10 @@
 import React from 'react';
 import { AnimatePresence } from 'motion/react';
 import { getApp } from '@/core/registry';
-import { CANVAS_INSETS } from '@/shell/layout/canvasInsets';
+import { resolveCanvasInsets } from '@/shell/layout/canvasInsets';
 import { computeSnapRect, type SnapTarget } from '@/shell/layout/layoutMath';
 import { useLayoutStore } from '@/shell/layout/layoutStore';
+import { useDockStore } from './dockStore';
 import { WindowFrame } from './WindowFrame';
 
 export function WindowManager(): React.ReactElement {
@@ -12,6 +13,7 @@ export function WindowManager(): React.ReactElement {
   const focusedWindowId = useLayoutStore((s) => s.focusedWindowId);
   const canvas = useLayoutStore((s) => s.canvas);
   const setCanvas = useLayoutStore((s) => s.setCanvas);
+  const dockVisibility = useDockStore((s) => s.visibility);
 
   const [snapPreview, setSnapPreview] = React.useState<SnapTarget | null>(null);
 
@@ -20,13 +22,13 @@ export function WindowManager(): React.ReactElement {
       setCanvas({
         width: window.innerWidth,
         height: window.innerHeight,
-        ...CANVAS_INSETS,
+        ...resolveCanvasInsets(dockVisibility),
       });
     };
     updateCanvas();
     window.addEventListener('resize', updateCanvas);
     return () => window.removeEventListener('resize', updateCanvas);
-  }, [setCanvas]);
+  }, [setCanvas, dockVisibility]);
 
   const visibleWindows = windows
     .filter((w) => w.workspaceId === activeWorkspaceId && !w.minimized)

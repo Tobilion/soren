@@ -5,8 +5,11 @@
 //   - webSecurity: true, no remote module, no autoDarkMode etc.
 //   - navigation & window.open blocked except allow-listed (Soren_DEV_URL in dev).
 //   - CSP via meta tag (see `docs/CSP_NOTES.md` §3 + index.html).
-//   - Custom frameless title: the Stage A shell draws its own chrome, so the native
-//     OS frame is kept for 6a (decision recorded in docs/DECISIONS.md).
+//   - Phase 8h: the native title bar is hidden and merged into the Soren TopBar.
+//     Windows/Linux draw their native controls through `titleBarOverlay`; macOS
+//     (not a packaged target today) keeps its traffic lights over the same bar.
+//     The renderer only reports theme colors and never receives window-control
+//     privileges.
 
 import path from 'node:path';
 import { BrowserWindow } from 'electron';
@@ -40,6 +43,10 @@ export function resolveRendererTarget(
     : { kind: 'file', file: path.join(dirname, '../index.html') };
 }
 
+// The Soren TopBar is 36 CSS px tall (`--topbar-height` in src/ui/tokens.css).
+// The native overlay must use the same height so its buttons sit inside the bar.
+const TITLEBAR_OVERLAY_HEIGHT = 36;
+
 export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
   const win = new BrowserWindow({
     x: options.x,
@@ -49,6 +56,13 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
     minWidth: 480,
     minHeight: 360,
     icon: path.join(__dirname, '../../assets/icon.ico'),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      // The renderer replaces these with the active theme's colors on first paint.
+      color: '#f4efe6',
+      symbolColor: '#1c1a17',
+      height: TITLEBAR_OVERLAY_HEIGHT,
+    },
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

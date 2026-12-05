@@ -212,14 +212,14 @@ Network module internals are imported.
 | Conversations persisted via existing storage with retention cap | ported |
 | NetPulse chat skills use only the `NetworkService` interface | ported |
 | Speed-test consent absent opens the dialog; Run never auto-starts | ported |
-| Native title bar merged with Soren top bar (`hidden` + overlay + drag region) | will port in 8h |
-| Dock setting Always / Auto-hide / Hidden, default Always | will port in 8h |
-| Auto-hide reveals on hover at bottom edge and keyboard focus | will port in 8h |
-| Maximized windows use full usable area and never sit under visible dock | will port in 8h |
-| Console fake mac traffic-light duplication reviewed/removed or justified | will port in 8h |
-| No changes to `src/vendor` | will port in 8h |
-| All three themes keep working | will port in 8h |
-| Packaged verification extended (chat run, Stop, title bar, dock, child cleanup, no listeners) | will port in 8h |
+| Native title bar merged with Soren top bar (`hidden` + overlay + drag region) | ported |
+| Dock setting Always / Auto-hide / Hidden, default Always | ported |
+| Auto-hide reveals on hover at bottom edge and keyboard focus | ported |
+| Maximized windows use full usable area and never sit under visible dock | ported |
+| Console fake mac traffic-light duplication reviewed/removed or justified | ported (justified: Console has no traffic-light code; shared `WindowChrome` caption buttons are in-app window chrome, not a second OS title bar) |
+| No changes to `src/vendor` | ported (no `src/vendor` edits in 8h) |
+| All three themes keep working | ported |
+| Packaged verification extended (chat run, Stop, title bar, dock, child cleanup, no listeners) | ported (isolated throwaway `userData`; verified chat plan, Run, streaming, Stop, title-bar geometry, dock modes, maximize inset, no listeners after quit) |
 
 ## 9. Deferred summary (explicit, no silent drops)
 

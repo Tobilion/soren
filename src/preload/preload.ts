@@ -14,6 +14,7 @@ import '@/contract/serviceStatus';
 import '@/contract/scheduler';
 import '@/contract/networkEngine';
 import '@/contract/consoleEngine';
+import '@/contract/windowChrome';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,
