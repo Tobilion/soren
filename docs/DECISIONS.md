@@ -168,7 +168,7 @@ and are swallowed in packaged builds. Copy/paste/undo were probed over CDP in th
 packaged app (typed `abc` → paste → `abcabc` → undo → `abc`; insertText/undo via
 `execCommand` succeeded). Win32 `GetMenu(hwnd)` returned 0 with no items.
 
-A custom frameless title bar (drag region, window controls, in-app menu) is deferred; when added it must preserve native text-editing shortcuts, keyboard focus rings and drag/resize at all widths. DevTools remains reachable only via F12 / Ctrl+Shift+I in dev builds.
+A custom frameless title bar (drag region, window controls, in-app menu) was deferred in Phase 6g and implemented in Phase 8h: `titleBarStyle: 'hidden'` + `titleBarOverlay`, a `.soren-titlebar` drag region, and `window:*` IPC for theme-matched overlay colors and maximize state. Native text-editing shortcuts, focus rings and drag/resize remain browser/OS behavior; the pre-8h native frame is no longer used.
 
 ## Packaged blank-page defect (Phase 6 post-audit fix)
 
@@ -224,5 +224,38 @@ A custom frameless title bar (drag region, window controls, in-app menu) is defe
 - **Notifications:** native `Notification` from Electron (click opens the window); Windows Focus Assist suppression is documented honestly — it may suppress OS notifications; no in-app fallback UI yet.
 - **IPC:** `scheduler:missed` → `ReminderItem[]`.
 - **Tests:** `src/main/scheduler/__tests__/remindersTableStore.test.ts`, `src/main/scheduler/__tests__/reminderScheduler.test.ts`.
+
+## Phase 8h -- chat, NetPulse skills, and merged window chrome
+
+- **Console chat:** the Console App is a chat surface (sidebar + thread + composer) using the existing
+  semantic theme tokens and manifest `surface: 'default'`; conversations persist through
+  `StorageService` at `console.conversations.v1` with caps of 30 conversations, 120 messages and
+  400 output lines per message. Only one command run is active at a time; unmounting a minimized
+  window cancels the active run, so minimize/suspend runs nothing.
+- **Plan-before-run:** the deterministic matcher runs first, AI stays off and is rendered as a
+  disabled, labeled slot. A plan card shows the real command and cwd, risk/reasons, and Run /
+  Explain / Cancel. Blocked plans have no Run button. `console:preflight` re-checks the npm
+  `package.json` (including subfolder offers) before any `console:run`.
+- **Signed exit codes:** negative Node/libuv codes are kept verbatim and mapped to plain language
+  (`-4058` -> file or folder not found), never shown as unsigned shell codes.
+- **NetPulse skills:** status / last outage / today's outages / speed test are matched before the
+  command matcher and use only the `NetworkService` interface. Speed tests never auto-run; absent
+  or denied Ookla consent opens the existing consent dialog. "Today" filters by local-day overlap.
+  The card labels the engine `NetPulse` because the interface exposes no engine field.
+- **Merged title bar:** `titleBarStyle: 'hidden'` + `titleBarOverlay` at 36px, a `.soren-titlebar`
+  drag region with `env(titlebar-area-*)` padding, and `window:titlebarOverlay` /
+  `window:toggleMaximize` / `window:state` IPC. Overlay colors derive from computed theme tokens;
+  macOS is not a packaged target today, so its traffic-light inset is untested.
+- **Dock visibility:** `dock.v1` persists `always | auto-hide | hidden` (default `always`, old
+  configs catch to `always`). Auto-hide uses a bottom hover strip, focus reveal, and a 220ms hide
+  delay; hiding is transform-only and honors Reduced/Off motion. Maximized windows use a 12px
+  floating inset instead of the 88px always-visible Dock inset.
+- **No Console traffic-light duplicate:** Console has no mac traffic-light code. The shared
+  `WindowChrome` caption buttons are in-app window chrome, not a second OS title bar; the native
+  OS frame is now the hidden title bar + Window Controls Overlay only.
+- **Debt / deferred:** full LPC intent catalog (see `docs/audit/console-chat-PARITY.md`); file
+  mutation, git-write and tool-loop skills; macOS title-bar inset and native double-click
+  verification (drag-region behavior is provided by Chromium); a packaged screenshot sweep across
+  all themes (the DOM theme cycle and token contrast tests pass).
 
 

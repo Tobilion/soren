@@ -30,3 +30,33 @@ Permissions are advisory today (one renderer; see `docs/SECURITY.md`).
 
 Test-only channels (`test:echo`, `test:guarded`, `fake:echo`, `fake:strict`) are
 declared inside test files and are not reachable from the shipped renderer.
+
+## Phase 7-8 engine and chrome channels
+
+These channels follow the same Zod-validated bridge. Schemas live in the contract
+file named below; `permissions` is the advisory manifest permission checked by the
+main bridge.
+
+| Channel | Direction | Input | Response | Permission | Declared in |
+|---|---|---|---|---|---|
+| `network:latest` | renderer → main | `{}` | latest pulse sample | none | `src/contract/networkEngine.ts` |
+| `network:history` | renderer → main | `{range: 24h\|7d\|30d}` | history snapshot | none | same |
+| `network:outages` | renderer → main | `{range}` | persisted outages | none | same |
+| `network:log` | renderer → main | `{filter?}` | test/outage log | none | same |
+| `network:settings:get` | renderer → main | `{}` | engine settings | none | same |
+| `network:settings:set` | renderer → main | `{patch: object}` | engine settings | none | same |
+| `network:speedtest` | renderer → main | `{}` | speed-test result | none (explicit click) | same |
+| `network:consent:get` / `:set` | renderer → main | `{}` / `{granted}` | consent record | none | same |
+| `network:pulse` / `:state` / `:progress` | main → renderer | — | streams | none | same |
+| `console:pickFolder` | renderer → main | `{}` | `{canceled, path}` | `fs.read` | `src/contract/consoleEngine.ts` |
+| `console:projects:list` | renderer → main | `{}` | project list | `fs.read` | same |
+| `console:projects:register` | renderer → main | `{path}` | project or error | `fs.read` | same |
+| `console:projects:remove` | renderer → main | `{id}` | `{ok}` | `fs.read` | same |
+| `console:preflight` | renderer → main | `{project, command, cwd?}` | preflight result | `fs.read` | same |
+| `console:checkpoint` | renderer → main | `{project}` | checkpoint or error | `fs.read` | same |
+| `console:run` | renderer → main | `{planId, project, command, cwd?}` | run handle or error | `process.spawn` | same |
+| `console:cancel` | renderer → main | `{runId}` | `{canceled}` | `process.spawn` | same |
+| `console:runEvent` | main → renderer | — | streamed output | none | same |
+| `window:titlebarOverlay` | renderer → main | `{color, symbolColor, height?}` | `{ok}` | none | `src/contract/windowChrome.ts` |
+| `window:toggleMaximize` | renderer → main | `{}` | `{maximized, fullscreen}` | none | same |
+| `window:state` | renderer → main | `{}` | `{maximized, fullscreen}` | none | same |
