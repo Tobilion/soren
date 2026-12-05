@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, FolderPlus, PauseCircle, PlayCircle, Plus, Trash2, Upload } from 'lucide-react';
+import { Database, Download, FolderPlus, PauseCircle, PlayCircle, Plus, Trash2, Upload } from 'lucide-react';
 import { nowMs } from '@/core/clock';
 import { cn } from '@/lib/utils';
 import type { FlashcardItem, FlashcardNode } from '@/services/flashcards/flashcards.types';
@@ -15,6 +15,7 @@ import {
 } from './logic/tree';
 import { useFlashcardsStore } from './flashcardsStore';
 import { CardEditorModal, CsvImportModal, TreeNodeActionModal } from './FlashcardsModals';
+import { StudyFlashImportModal } from './StudyFlashImportModal';
 
 const ROW_HEIGHT = 56;
 const VISIBLE_BUFFER = 22;
@@ -54,6 +55,7 @@ export function FlashcardsLibraryPane(): React.ReactElement {
   const [scrollTop, setScrollTop] = React.useState(0);
   const [cardModal, setCardModal] = React.useState<{ open: boolean; editing: FlashcardItem | null }>({ open: false, editing: null });
   const [importOpen, setImportOpen] = React.useState(false);
+  const [studyFlashOpen, setStudyFlashOpen] = React.useState(false);
   const [treeModal, setTreeModal] = React.useState<{ mode: 'create' | 'rename' | 'move' | 'delete' | null; node: FlashcardNode | null }>({ mode: null, node: null });
 
   const breadcrumbs = React.useMemo(() => getBreadcrumbPath(nodes, selectedNodeId), [nodes, selectedNodeId]);
@@ -122,6 +124,14 @@ export function FlashcardsLibraryPane(): React.ReactElement {
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setImportOpen(true)}>
             <Upload className="w-3.5 h-3.5 mr-1" /> CSV
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="studyflash-import-open"
+            onClick={() => setStudyFlashOpen(true)}
+          >
+            <Database className="w-3.5 h-3.5 mr-1" /> StudyFlash
           </Button>
           <Button
             size="sm"
@@ -260,6 +270,7 @@ export function FlashcardsLibraryPane(): React.ReactElement {
 
       <CardEditorModal open={cardModal.open} editingCard={cardModal.editing} defaultTopicId={fallbackTopicId} onClose={() => setCardModal({ open: false, editing: null })} />
       <CsvImportModal open={importOpen} defaultTopicId={fallbackTopicId} onClose={() => setImportOpen(false)} />
+      <StudyFlashImportModal open={studyFlashOpen} onClose={() => setStudyFlashOpen(false)} />
       <TreeNodeActionModal
         mode={treeModal.mode}
         node={treeModal.node}

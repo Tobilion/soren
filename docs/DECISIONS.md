@@ -259,3 +259,30 @@ A custom frameless title bar (drag region, window controls, in-app menu) was def
   all themes (the DOM theme cycle and token contrast tests pass).
 
 
+
+## Phase 9 - Real flashcards and StudyFlash import
+
+- **Storage:** migration v4 adds `flashcards_nodes`, `flashcards_cards`, `flashcards_reviews`,
+  `flashcards_settings` and `flashcards_legacy_sessions` to the main SQLite database. Writes are
+  one transaction (`saveAll` replaces the snapshot); reads validate with the same Zod schema the
+  renderer uses. IDs are stable strings, so re-importing the same source cannot duplicate rows.
+- **Import safety:** main copies the chosen `.db` plus its `-wal`/`-shm` sidecars to an OS temp
+  directory, hashes the original before and after the copy, and reads only the copy. The dry-run
+  report carries a token; Confirm refuses the token if the original hash changed or the copy no
+  longer fingerprints the same. A `VACUUM INTO` backup is written under
+  `<userData>/storage/backups/` before the single import transaction.
+- **Idempotence:** StudyFlash integer ids map to `sf-<kind>-<id>` (cards, reviews, sessions and
+  nodes). A second import reports zero inserted rows and counts the existing ones as skipped.
+- **Real service:** Electron selects `RealFlashcardsService` (typed IPC); browser preview/tests
+  keep `MockFlashcardsService`. The same contract test runs against both. The simulated
+  `studyflash` supervisor entry is removed; `scripts/service-worker.mjs` now backs only the
+  remaining console/storage placeholders.
+- **Dropped:** PWA service worker, IndexedDB snapshot/pending-review cache and offline sync are
+  not ported. Recorded in `docs/audit/studyflash-DROPPED.md`.
+- **SM-2:** one shared module (`src/engines/studyflash/sm2.ts`). The 320-input parity run found
+  261 divergent rows; all are classified in `docs/audit/studyflash-SM2-PARITY.md`. Soren did not
+  change the legacy behaviour. **Needs decision (Tobi):** keep Soren's policy, port the legacy
+  policy, or add a per-card scheduler flag.
+- **Known gap:** snapshots written by the old mock service to the `flashcards.v1` storage key are
+  not auto-migrated into the real tables. They were demo/Stage A data; the Phase 9 data path is
+  StudyFlash import. A one-time migration remains a decision if those cards matter.

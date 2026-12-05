@@ -11,6 +11,7 @@ import { MockConsoleService } from './console/console.mock';
 import { RealConsoleService } from './console/console.real';
 import type { ConsoleService } from './console/console.types';
 import { MockFlashcardsService } from './flashcards/flashcards.mock';
+import { RealFlashcardsService } from './flashcards/flashcards.real';
 import type { FlashcardsService } from './flashcards/flashcards.types';
 import { MockFocusService } from './focus/focus.mock';
 import type { FocusService } from './focus/focus.types';
@@ -60,7 +61,9 @@ function buildDefaultServices(): SorenServices {
     notesQuick: new MockNotesQuickService(getActiveStorage),
     notes: new MockNotesService(getActiveStorage),
     reminders: new MockRemindersService(),
-    flashcards: new MockFlashcardsService(getActiveStorage),
+    flashcards: hasMainBridge
+      ? new RealFlashcardsService(window.soren)
+      : new MockFlashcardsService(getActiveStorage),
     focus: new MockFocusService(getActiveStorage),
     platform: new MockPlatformService(),
     ai: undefined,

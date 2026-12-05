@@ -57,6 +57,12 @@ import { createReminderActionDelivery, type ReminderActionDelivery } from './sch
 import { snoozeReminderInTable } from './scheduler/reminderActions';
 import { registerSchedulerIpcHandlers } from './scheduler/remindersIpc';
 import { createTrayManager, type TrayManagerHandle } from './tray/trayManager';
+import { createFlashcardsTableStore } from './flashcards/store';
+import {
+  createFlashcardsImportManager,
+  type FlashcardsImportManager,
+} from './flashcards/importManager';
+import { registerFlashcardsIpcHandlers } from './flashcards/flashcardsIpc';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
@@ -85,6 +91,7 @@ let trayManager: TrayManagerHandle | null = null;
 let serviceSupervisor: ReturnType<typeof createServiceSupervisor> | null = null;
 let netpulseStorage: ReturnType<typeof createNetpulseStorage> | null = null;
 let networkEngine: ReturnType<typeof createNetworkEngineHandlers> | null = null;
+let flashcardsImport: FlashcardsImportManager | null = null;
 let isQuitting = false;
 let firstRunExplained = false;
 
@@ -98,6 +105,8 @@ lifecycle.registerStoppable({
     setNetpulseChild(null);
     reminderDelivery?.setReady(false);
     reminderDelivery = null;
+    flashcardsImport?.discardAll();
+    flashcardsImport = null;
     trayManager?.destroy();
     trayManager = null;
     reminderScheduler?.stop();
@@ -286,6 +295,32 @@ app.whenReady().then(async () => {
   setMainWindow(mainWindow);
   saveWindowState(mainWindow);
   registerWindowChromeIpcHandlers(() => mainWindow);
+
+  // Phase 9c/9d: real Flashcards tables and the StudyFlash import manager. The
+  // source database is only read to hash/copy it; the picker stays in main.
+  const flashcardsStore = createFlashcardsTableStore(store);
+  const importManager = createFlashcardsImportManager({
+    table: flashcardsStore,
+    store,
+    databaseFile,
+    tempRoot: path.join(app.getPath('temp'), 'soren-flashcards-import'),
+  });
+  flashcardsImport = importManager;
+  const e2eStudyFlash = process.env.SOREN_E2E_STUDYFLASH;
+  registerFlashcardsIpcHandlers(flashcardsStore, importManager, {
+    pickFile: async () => {
+      if (e2eStudyFlash) return path.resolve(e2eStudyFlash);
+      const pickerOptions = {
+        title: 'Choose a StudyFlash database',
+        properties: ['openFile' as const],
+        filters: [{ name: 'SQLite database', extensions: ['db', 'sqlite', 'sqlite3'] }],
+      };
+      const result = mainWindow
+        ? await dialog.showOpenDialog(mainWindow, pickerOptions)
+        : await dialog.showOpenDialog(pickerOptions);
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    },
+  });
 
   // Close-to-tray: prevent the default close and keep Soren running via the tray.
   const win = mainWindow;

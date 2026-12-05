@@ -21,8 +21,8 @@ export const ServiceStatusSchema = z.object({
 });
 export type ServiceStatus = z.infer<typeof ServiceStatusSchema>;
 
-/** Engine service ids supervised in main (adapters land in Phases 7-9). */
-export const SUPERVISED_SERVICE_IDS = ['console', 'netpulse', 'studyflash', 'storage'] as const;
+/** Engine service ids supervised in main. StudyFlash is real in main (Phase 9). */
+export const SUPERVISED_SERVICE_IDS = ['console', 'netpulse', 'storage'] as const;
 export type SupervisedServiceId = (typeof SUPERVISED_SERVICE_IDS)[number];
 
 export const SERVICES_STATUS_CHANNEL = 'services:status';

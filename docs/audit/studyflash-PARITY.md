@@ -16,9 +16,9 @@ Every dependency on `node:sqlite` gets a **packages.zip-style snapshot test**: r
 | Heatmap (26-week, levels 0–4) | `server/src/routes/stats.js`, `client/src/components/Heatmap.jsx` | `stats.ts` | ported | |
 | Focus/Pomodoro timer | `client/src/views/Focus.jsx`, `server/src/routes/sessions.js` | adapt → `src/engines/focus/` | ported | |
 | Session history (study_sessions) | `server/src/db.js` | Soren SQLite | ported | |
-| Exports: CSV | `server/src/routes/export.js` | adapt → Soren | ported | format snapshot (RFC4180) |
-| Exports: Anki | `server/src/routes/export.js` | adapt → Soren | ported | |
-| Offline (PWA) | IndexedDB (`client/src/idb.js`) | **dropped in Stage B** (SQLite is authoritative); kept in Stage A | dropped-with-approval | — |
+| Exports: CSV | `server/src/routes/export.js` | adapt → Soren | ported | `exportFlashcardsCsv` on the filtered card list; UI download |
+| Exports: Anki | `server/src/routes/export.js` | adapt → Soren | ported | `exportFlashcardsAnkiTsv`; UI download |
+| Offline (PWA) | IndexedDB (`client/src/idb.js`) | **dropped in Stage B** (SQLite is authoritative) | dropped-with-approval | recorded in `docs/audit/studyflash-DROPPED.md` |
 
 ## 2. SM-2 duplication findings (audit-confirmed)
 
@@ -33,8 +33,9 @@ Every dependency on `node:sqlite` gets a **packages.zip-style snapshot test**: r
 |---|---|---|---|---|
 | DB read-only from a copy | `server/studyflash.db` (WAL: -shm/-wal present) | copy → import | ported | source hash before/after (git status of StudyFlash + sha256 of db) |
 | Schema mapping | years/semesters/courses/topics/flashcards/review_logs/study_sessions | Soren SQLite superset with `legacy_json` | ported | schema-snapshot test |
-| Leech (threshold 5, fail_count) | `server/src/leech.js` + schema | ported |ported | |
+| Leech (threshold 5, fail_count) | `server/src/leech.js` + schema | ported | ported | `isCardLeech` unit tests |
 | Import flow | n/a (existing DB is native) | `Open ServerDB → Copy → Import (dry-run → confirm)` flow in Phase 9 | new | round-trip: counts + sample cards + review totals |
+| Real service | Express routes + SQLite server | `RealFlashcardsService` over typed IPC → `flashcards_*` SQLite tables | ported | same contract test for `MockFlashcardsService` and `RealFlashcardsService` |
 
 ## 4. Known UI additions (Stage A mock lacks) — decided in Phase 9
 

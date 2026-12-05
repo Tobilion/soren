@@ -1,7 +1,7 @@
 // Renderer service-status store tests (Phase 6g).
 
 import { describe, expect, it, vi } from 'vitest';
-import { SERVICES_RETRY_CHANNEL, type ServiceStatus } from '@/contract/serviceStatus';
+import { SERVICES_RETRY_CHANNEL, SUPERVISED_SERVICE_IDS, type ServiceStatus } from '@/contract/serviceStatus';
 import { useServiceStatusStore } from '../serviceStatusStore';
 
 describe('service status store (Phase 6g)', () => {
@@ -10,7 +10,7 @@ describe('service status store (Phase 6g)', () => {
     await useServiceStatusStore.getState().hydrate();
     const state = useServiceStatusStore.getState();
     expect(state.hydrated).toBe(true);
-    expect(state.statuses).toHaveLength(4);
+    expect(state.statuses).toHaveLength(SUPERVISED_SERVICE_IDS.length);
     expect(state.statuses.every((s) => s.state === 'ready')).toBe(true);
   });
 

@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import type { Result } from '@/contract';
+import type {
+  FlashcardsImportReport,
+  FlashcardsImportResult,
+} from '@/contract/flashcardsImport';
 
 export const CollectionKindSchema = z.enum(['year', 'semester', 'course', 'topic']);
 export type CollectionKind = z.infer<typeof CollectionKindSchema>;
@@ -83,4 +87,12 @@ export type FlashcardsSnapshot = z.infer<typeof FlashcardsSnapshotSchema>;
 export interface FlashcardsService {
   loadAll(): Promise<Result<FlashcardsSnapshot>>;
   saveAll(snapshot: FlashcardsSnapshot): Promise<Result<void>>;
+  /**
+   * StudyFlash import (Phase 9c). The desktop service copies the chosen database
+   * and returns a dry-run report; the browser preview returns null because it
+   * cannot read local files.
+   */
+  pickStudyFlashImport(): Promise<Result<FlashcardsImportReport | null>>;
+  confirmStudyFlashImport(token: string): Promise<Result<FlashcardsImportResult>>;
+  cancelStudyFlashImport(token: string): Promise<Result<boolean>>;
 }

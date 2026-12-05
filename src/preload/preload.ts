@@ -15,6 +15,7 @@ import '@/contract/scheduler';
 import '@/contract/networkEngine';
 import '@/contract/consoleEngine';
 import '@/contract/windowChrome';
+import '@/contract/flashcardsImport';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,

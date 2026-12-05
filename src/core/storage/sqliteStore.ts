@@ -237,6 +237,11 @@ export class SqliteStore {
     return info;
   }
 
+  /** Prepared statement for repeated inserts inside an explicit transaction. */
+  prepare(sql: string) {
+    return this.handle().prepare(sql);
+  }
+
   all<T = unknown>(sql: string, params: readonly SqlValue[] = []): T[] {
     return this.handle().prepare(sql).all(...params) as T[];
   }

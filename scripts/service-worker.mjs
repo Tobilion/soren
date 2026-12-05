@@ -1,6 +1,8 @@
-// Generic engine utility-process entry (Phase 6g). Real engines replace this in
-// Phases 7-9; today it proves that a deliberately slow engine cannot block the shell.
-// `SOREN_SERVICE_BOOT_MS` controls the simulated boot time (default 300 ms).
+// Generic engine utility-process entry (Phase 6g). It backs the remaining
+// simulated engines (console and storage placeholders) so a deliberately slow
+// engine cannot block the shell. StudyFlash no longer appears here: its real
+// service runs in main (Phase 9). `SOREN_SERVICE_BOOT_MS` controls the simulated
+// boot time (default 300 ms).
 
 const id = process.env.SOREN_SERVICE_ID ?? 'unknown';
 const bootMs = Number(process.env.SOREN_SERVICE_BOOT_MS ?? 300);

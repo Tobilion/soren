@@ -151,4 +151,22 @@ export class MockFlashcardsService implements FlashcardsService {
     }
     return this.getStorage().set(STORAGE_KEYS.FLASHCARDS, snapshot);
   }
+
+  // StudyFlash import needs filesystem access, which the browser preview does not
+  // have. The desktop service (RealFlashcardsService) implements the real flow.
+  async pickStudyFlashImport(): Promise<Result<null>> {
+    return ok(null);
+  }
+
+  async confirmStudyFlashImport(_token: string): Promise<Result<never>> {
+    return err({
+      code: 'NOT_FOUND',
+      message: 'StudyFlash import is available only in the Soren desktop app.',
+      retryable: false,
+    });
+  }
+
+  async cancelStudyFlashImport(): Promise<Result<boolean>> {
+    return ok(false);
+  }
 }

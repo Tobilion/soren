@@ -119,7 +119,7 @@ declareChannel(FLASHCARDS_SAVE, z.object({ snapshot: z.unknown() }), {
 });
 
 declareChannel(FLASHCARDS_IMPORT_PICK, z.object({}), {
-  response: flashcardsResult(FlashcardsImportReportSchema),
+  response: flashcardsResult(FlashcardsImportReportSchema.nullable()),
   permissions: ['fs.read'],
   purpose: 'Pick a StudyFlash database, copy it, and return a dry-run import report.',
 });
