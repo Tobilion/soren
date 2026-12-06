@@ -439,3 +439,84 @@ parity report), `54404da` (9c/9d real service + verified import), `1ba8dbf` (9e 
   dry-run 3 cards / 3 reviews / 1 session, keyboard Confirm, "Import verified", review advanced
   to `1 / 3`, fixture hash unchanged, one backup, zero failed resources/exceptions/console
   errors, and the child dev-server PID/port were gone after quit.
+
+## Phase 9f - SM-2 decision support and export/import path
+
+Status: implementation and docs RAN; real-data branch **NONE** (no source path was pasted). No
+scheduling code was changed.
+
+### 9f.1 SM-2 divergence regroup (RAN)
+- Regrouped the 261 divergences into the requested root-cause groups. The primary partition sums
+  to 261; the "affected" counts overlap because one row can carry more than one difference.
+- Counts (primary / affected): rating scale 64/64; first-review rules 5/5; interval rounding 0/0;
+  ease floor/ceiling 0/0; lapse handling 46/110; date/time 0/0; Hard policy 48/78; Good growth
+  guard 22/22; Easy bonus 76/76.
+- Each group has two worked examples and a textbook verdict in
+  `docs/audit/studyflash-SM2-PARITY.md`.
+- Corrected the Soren Again interval in that report: `0.0007 d` (60.48 s), not `0.000694 d`.
+- Due-date check: 261 rows have a `dueAt` difference, but all 261 also have an interval
+  difference; **0 due-only rows**. Legacy stores UTC to whole seconds, Soren stores rounded epoch
+  milliseconds.
+- Textbook verdict: legacy matches first/second review, Good growth and Easy-as-Good; Soren
+  matches the EF formula and 1.3 floor; neither matches textbook lapse timing (1 day) or Hard
+  modifiers.
+- Recommendation: a per-card scheduler flag is the least destructive option (imported cards use
+  legacy rules, native cards keep Soren rules). If one policy is preferred, port the legacy
+  policy. Keeping Soren's policy is valid only if the rescheduling differences are accepted.
+- Imported scheduling fields: new `importManager.test.ts` test asserts card 1 keeps EF 2.5,
+  interval 6 days, repetitions 2 and due `2026-01-15T12:00:00Z`; card 2 keeps EF 2.3, interval
+  1 day, repetitions 1 and the same due instant. A shared-SM-2 call does not mutate the stored
+  row; only an explicit save changes it.
+
+### 9f.2 Real data (NONE)
+- No source path was pasted (`<PASTE PATH or NONE>` was left literal). The Phase 9 source at
+  `C:\Users\tobil\Desktop\Projects\StudyFlash\server\studyflash.db` has 2 years / 2 semesters /
+  2 courses / 2 topics / **0 cards / 0 reviews / 0 sessions**, so it cannot demonstrate real
+  cards.
+- Exact export steps and formats are documented in
+  `docs/audit/studyflash-EXPORT-IMPORT.md`: StudyFlash's **Export CSV** downloads
+  `studyflash-export.csv` with `question,answer,topic,course,semester,year`; **Export Anki**
+  downloads `studyflash-anki.txt` with two tab-separated columns and `<br>` for newlines. The
+  direct routes are `/api/export/csv` and `/api/export/anki`. `/api/snapshot` is an internal
+  offline-cache JSON, not an export.
+- No real import was run; no database, export, copy or backup was committed.
+
+### 9f.3 Export/import importer (RAN)
+- `src/modules/flashcards/logic/csv.ts` now exports `parseFlashcardsTsv` and
+  `parseFlashcardsImport`. `parseFlashcardsCsv` detects the StudyFlash `question,answer,...`
+  header and maps `year`, `semester`, `course` and `topic` to tags such as
+  `year:300_Level`, `semester:Alpha`, `course:CSC_301`, `topic:Algorithms`.
+- The existing Flashcards -> Library -> CSV dialog auto-detects Soren CSV, StudyFlash CSV and
+  Anki TSV, and shows the detected format in the valid-row status. No layout or color changes.
+- Tests: 5 new cases in `csv.test.ts` (StudyFlash CSV, Anki TSV, auto-detection, malformed TSV,
+  round-trip) and 1 new case in `importManager.test.ts`. `npm test` is now 81 files / 371 tests.
+- Limitation: the dialog is paste-only and imports all rows into one target topic; the StudyFlash
+  DB import remains the full-fidelity path for hierarchy and review history.
+
+### 9f.4 Gates and packaged evidence (RAN)
+- `npm run lint`: exit 0 (tsc, ESLint, boundary check).
+- `npm test`: 81 files / 371 tests passed, 0 failed, 0 skipped.
+- `npm run test:perf`: 5 files / 5 tests passed.
+- `npm run dist` failed again with `EBUSY` while editing
+  `release\win-unpacked\Soren.exe`. Used the documented workaround:
+  `electron-builder --dir --config.directories.output=release-audit
+  --config.win.signAndEditExecutable=false`, applied metadata/icon with `resedit`, then built
+  NSIS with `--prepackaged release-audit\win-unpacked --config.directories.output=release`.
+- Installer `release\Soren Setup 1.0.0.exe` installed silently (exit 0) to
+  `C:\Users\tobil\AppData\Local\Temp\opencode\soren-audit9f-final\Soren.exe`; SHA-256
+  `8BA34FDF3273A1E4C1E47C0E022681DC992CCB2998E47017BCCD6B0437CA0EA4`, identical to
+  `release-audit\win-unpacked\Soren.exe`.
+- `SOREN_PACKAGED_EXE=... npm run verify:packaged`: `PACKAGED RENDER OK`; Flashcards dry-run
+  3 cards / 3 reviews / 1 session, keyboard Confirm, "Import verified", review advanced to
+  `1 / 3`, fixture hash unchanged, one backup, three Flashcards themes, zero failed
+  resources/exceptions/console errors, and the child dev-server PID/port were gone after quit.
+- The packaged verifier does not exercise the new CSV/TSV dialog; that path is covered by unit
+  tests. **NOT RUN in the packaged app:** pasting a real StudyFlash CSV/TSV export.
+
+### 9f.5 Docs and decision state
+- Updated `docs/audit/studyflash-SM2-PARITY.md`, `docs/audit/studyflash-PERF.md`, this log and
+  `docs/DECISIONS.md`; added `docs/audit/studyflash-EXPORT-IMPORT.md`.
+- **Needs decision (Tobi):** SM-2 policy (keep Soren / port legacy / per-card flag).
+  Recommendation: per-card flag.
+- **Deferred:** packaged CSV/TSV paste, a file-picker import (the dialog is paste-only), JSON
+  import (StudyFlash does not export JSON), and hierarchy reconstruction from CSV/TSV.

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStore } from '@/core/storage/sqliteStore';
+import { reviewCardSM2 } from '@/engines/studyflash/sm2';
 import { createFlashcardsTableStore } from './store';
 import { createFlashcardsImportManager } from './importManager';
 
@@ -110,6 +111,35 @@ describe('StudyFlash import manager', () => {
     expect(sha256(source)).toBe(sourceHash);
     expect(table.loadAll().cards).toHaveLength(2);
     expect(table.countLegacySessions()).toBe(1);
+  });
+
+  it('preserves imported ease, interval and due date until a review is saved', () => {
+    const { source, table, manager } = setup();
+    const report = manager.pick(source);
+    manager.confirm(report.token);
+
+    const imported = table.loadAll().cards;
+    const first = imported.find((card) => card.id === 'sf-card-1');
+    const second = imported.find((card) => card.id === 'sf-card-2');
+    if (!first || !second) throw new Error('Expected both imported cards.');
+
+    expect(first).toMatchObject({
+      easeFactor: 2.5,
+      intervalDays: 6,
+      repetitions: 2,
+      dueAt: Date.UTC(2026, 0, 15, 12, 0, 0),
+    });
+    expect(second).toMatchObject({
+      easeFactor: 2.3,
+      intervalDays: 1,
+      repetitions: 1,
+      dueAt: Date.UTC(2026, 0, 15, 12, 0, 0),
+    });
+
+    // The shared scheduler is pure: computing a rating does not mutate the imported row.
+    const beforeReview = structuredClone(first);
+    reviewCardSM2(first, 2, { nowMs: Date.UTC(2026, 1, 1, 12, 0, 0), fuzzEnabled: false });
+    expect(table.loadAll().cards.find((card) => card.id === 'sf-card-1')).toEqual(beforeReview);
   });
 
   it('is idempotent: importing the same reviewed source twice adds nothing', () => {

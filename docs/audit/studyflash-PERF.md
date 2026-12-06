@@ -19,8 +19,21 @@ cannot hide behind the early-stop optimisation:
   cards.
 - **10 due:** only 10 cards are due, so the scan must visit all 10,000 cards.
 
-SQLite `loadAll()` is not part of this budget: it runs when the Flashcards
-window opens, before the user presses Study Scope.
+### What is timed, exactly
+
+Each run brackets this sequence with `performance.now()`:
+
+1. `buildStudySessionQueue(...)` - **the queue fetch/build is included**. It scans
+   the in-memory `cards` array for the selected course, filters suspended, leech
+   and not-due cards, sorts the due cards, and slices the result to `limit * 2`.
+2. `createStudySession(...)` - creates the session object from the queue ids.
+
+**Excluded:** the SQLite `loadAll()` that fills `cards` when the Flashcards window
+opens, React render, Zustand `set`, `persistUi`, and IPC. `flashcardsStore.startSession`
+calls the same two functions against the already-loaded snapshot and does not
+re-read SQLite when the button is pressed. The measured path is therefore the
+synchronous work the button performs before the review stage appears; the
+window-open data load is a separate cost and is not claimed in the 500 ms budget.
 
 ## Method
 

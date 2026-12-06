@@ -1,7 +1,7 @@
 import React from 'react';
 import type { CollectionKind, FlashcardItem, FlashcardNode } from '@/services/flashcards/flashcards.types';
 import { Button, Dialog, Input } from '@/ui/primitives';
-import { parseFlashcardsCsv, type CsvImportReport } from './logic/csv';
+import { parseFlashcardsImport, type CsvImportReport } from './logic/csv';
 import { canMoveNode, COLLECTION_KIND_LABEL, getBreadcrumbPath } from './logic/tree';
 import { useFlashcardsStore } from './flashcardsStore';
 
@@ -138,6 +138,12 @@ function CardEditorFormBody({
   );
 }
 
+function formatLabel(format: CsvImportReport['format']): string {
+  if (format === 'studyflash-csv') return 'StudyFlash CSV';
+  if (format === 'anki-tsv') return 'Anki TSV';
+  return 'CSV';
+}
+
 export function CsvImportModal({
   open,
   defaultTopicId,
@@ -148,7 +154,7 @@ export function CsvImportModal({
   onClose: () => void;
 }): React.ReactElement {
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title="Import CSV Flashcards">
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title="Import CSV / Anki TSV">
       {open && <CsvImportBody key={defaultTopicId || 'csv'} defaultTopicId={defaultTopicId} onClose={onClose} />}
     </Dialog>
   );
@@ -185,14 +191,14 @@ function CsvImportBody({
       </div>
       <div className="space-y-1">
         <label className="text-xs font-medium text-[var(--text-muted)] block">
-          Paste CSV (front,back,tags)
+          Paste CSV (front,back,tags), StudyFlash CSV, or Anki TSV
         </label>
         <textarea
           rows={5}
           value={rawText}
           onChange={(e) => {
             setRawText(e.target.value);
-            setReport(parseFlashcardsCsv(e.target.value));
+            setReport(parseFlashcardsImport(e.target.value));
           }}
           placeholder={'front,back,tags\n"What is O(1)?","Constant time","bigo"'}
           className="w-full rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-2 text-xs font-mono-code text-[var(--text)]"
@@ -200,7 +206,9 @@ function CsvImportBody({
       </div>
       {report && (
         <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-xs space-y-1">
-          <div className="text-[var(--ok)] font-medium">{report.validRows.length} valid rows ready</div>
+          <div className="text-[var(--ok)] font-medium">
+            {report.validRows.length} valid rows ready ({formatLabel(report.format)})
+          </div>
           {report.badRows.length > 0 && (
             <div className="text-[var(--danger)] space-y-0.5 max-h-24 overflow-y-auto">
               {report.badRows.map((b) => (

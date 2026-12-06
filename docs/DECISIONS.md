@@ -307,3 +307,24 @@ A custom frameless title bar (drag region, window controls, in-app menu) was def
     names, and RTL/long-word UI rendering. These are deferred manual checks, not known failures.
   - **Legacy sessions:** imported `study_sessions` rows are stored and counted but have no
     dedicated UI surface yet.
+
+## Phase 9f - decision support and import formats
+
+- **SM-2 policy remains open.** Phase 9f regrouped the 261 divergences by root cause in
+  `docs/audit/studyflash-SM2-PARITY.md`, with two worked examples per group and a textbook
+  verdict. No scheduling code changed. Recommendation: a per-card scheduler flag (imported cards
+  follow legacy rules, native cards keep Soren rules); the fallback is to port the legacy policy.
+  Keeping Soren's policy is valid only if the rescheduling differences are accepted.
+- **Import formats:** the existing Flashcards CSV dialog now auto-detects Soren CSV
+  (`front,back,tags`), StudyFlash CSV (`question,answer,topic,course,semester,year`) and Anki TSV.
+  StudyFlash hierarchy columns become tags; the DB import remains the full-fidelity path. No JSON
+  importer was added because StudyFlash exports only CSV and Anki TSV; `/api/snapshot` is an
+  internal cache, not an export.
+- **Real data: NONE.** No source path was supplied in the 9f request. The Phase 9 StudyFlash DB
+  contains 0 cards/reviews/sessions, so no real import was demonstrated.
+- **Verification:** imported cards keep their source `easeFactor`, `intervalDays`, `repetitions`
+  and `dueAt` until a review is explicitly saved (new import manager test).
+- **Packaging:** the `EBUSY` workaround from Phase 9 was reused; `release-audit/` is now
+  gitignored. Fixing `npm run dist` remains debt.
+- **Deferred:** packaged CSV/TSV paste, file-picker import, JSON import, and hierarchy
+  reconstruction from CSV/TSV.
