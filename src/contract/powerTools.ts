@@ -23,7 +23,7 @@ export const POWER_TOOL_PERMISSIONS: Record<PowerToolId, readonly Permission[]> 
   logs: ['fs.read'],
   launcher: ['fs.read', 'process.spawn'],
   ports: ['process.spawn'],
-  secrets: ['fs.read', 'fs.write'],
+  secrets: ['fs.read', 'fs.write', 'clipboard'],
 };
 
 export function declaredPowerToolPermissions(tool: PowerToolId): readonly Permission[] {

@@ -63,6 +63,7 @@ import {
   type FlashcardsImportManager,
 } from './flashcards/importManager';
 import { registerFlashcardsIpcHandlers } from './flashcards/flashcardsIpc';
+import { registerSecretsIpcHandlers } from './power/secretsIpc';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
@@ -172,11 +173,21 @@ app.whenReady().then(async () => {
 
   // Phase 8g: the persisted Console registry and every command run live in main.
   // The renderer only sees folder-picker results and streamed run events.
+  const consoleRegistry = createConsoleProjectStore(
+    resolveAppDataPath('console/projects.json').resolved,
+  );
   registerConsoleIpcHandlers({
-    registry: createConsoleProjectStore(resolveAppDataPath('console/projects.json').resolved),
+    registry: consoleRegistry,
     send: (event) => sendToRenderer(CONSOLE_RUN_EVENT, event),
     getWindow: () => mainWindow,
     lifecycle,
+  });
+
+  // Phase 10b: the secret scanner reads the same registry and writes only
+  // fingerprint baselines under userData.
+  registerSecretsIpcHandlers({
+    registry: consoleRegistry,
+    baselineDir: resolveAppDataPath('power/secrets').resolved,
   });
 
   // 7c: main persists outages/tests from the engine's tick stream; the engine

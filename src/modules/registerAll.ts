@@ -29,6 +29,8 @@ import { NotesWindow } from './notes/Window';
 import { remindersManifest } from './reminders/manifest';
 import { useRemindersStore } from './reminders/remindersStore';
 import { RemindersWidget, RemindersWindow } from './reminders/Window';
+import { secretsManifest } from './secrets/manifest';
+import { SecretsWindow } from './secrets/Window';
 import { settingsManifest } from './settings/manifest';
 import { SettingsWidget } from './settings/Widget';
 import { SettingsWindow } from './settings/Window';
@@ -191,6 +193,21 @@ export function registerAllApps(): void {
         },
       ],
       lifecycle: createNoopLifecycle('toolbox'),
+    },
+    {
+      id: 'secrets',
+      manifest: secretsManifest,
+      Window: SecretsWindow,
+      commands: [
+        {
+          id: 'secrets.open',
+          title: 'Open Secret Scanner',
+          subtitle: 'Scan a registered project for masked secrets',
+          keywords: ['secret', 'scanner', 'key', 'token', 'leak'],
+          run: () => eventBus.emit('window.open', { appId: 'secrets' }),
+        },
+      ],
+      lifecycle: createNoopLifecycle('secrets'),
     },
     {
       id: 'settings',
