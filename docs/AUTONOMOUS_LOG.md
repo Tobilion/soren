@@ -286,9 +286,9 @@ parity report), `54404da` (9c/9d real service + verified import), `1ba8dbf` (9e 
 ## Phase 9 audit (Steps 1-7 + P9)
 
 ### Step 1 - Inventory
-- 52 files changed in Phase 9: 44 committed files (+3740/-27) plus 17 audit-fix files
-  (+500/-21), with 9 files in both sets. The audit fixes are the working-tree changes in the
-  final commit.
+- 53 files changed in Phase 9: 44 files (+3740/-27) in the feature commits and 20 files
+  (+775/-46) in the audit-fix commit `ee63d00`; 11 files appear in both. The audit fixes are
+  committed as `ee63d00`.
 - Five largest files: `scripts/verify-packaged-render.mjs` 1173 lines (test harness, not
   shipped), `src/main/main.ts` 452, `src/modules/flashcards/flashcardsStore.ts` 360,
   `src/engines/studyflash/import/reader.ts` 354, `src/modules/flashcards/FlashcardsReviewStage.tsx`
