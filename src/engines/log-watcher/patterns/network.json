@@ -1,0 +1,74 @@
+[
+  {
+    "id": "net-connection-refused",
+    "title": "Connection refused",
+    "severity": "error",
+    "regex": "ECONNREFUSED",
+    "flags": "",
+    "explanation": "Nothing is listening at the target address and port.",
+    "sample": "Error: connect ECONNREFUSED 127.0.0.1:5432"
+  },
+  {
+    "id": "net-timeout",
+    "title": "Network timeout",
+    "severity": "warn",
+    "regex": "ETIMEDOUT",
+    "flags": "",
+    "explanation": "The remote endpoint did not answer before the deadline.",
+    "sample": "Error: connect ETIMEDOUT 10.0.0.4:443"
+  },
+  {
+    "id": "net-dns",
+    "title": "DNS lookup failed",
+    "severity": "error",
+    "regex": "(?:ENOTFOUND|EAI_AGAIN)",
+    "flags": "",
+    "explanation": "The hostname could not be resolved by DNS.",
+    "sample": "Error: getaddrinfo ENOTFOUND api.internal.example"
+  },
+  {
+    "id": "net-tls",
+    "title": "TLS certificate problem",
+    "severity": "error",
+    "regex": "(?:CERT_HAS_EXPIRED|UNABLE_TO_VERIFY_LEAF_SIGNATURE|self[- ]signed certificate)",
+    "flags": "i",
+    "explanation": "The TLS handshake failed because the certificate is untrusted or expired.",
+    "sample": "Error: self-signed certificate in certificate chain"
+  },
+  {
+    "id": "net-gateway",
+    "title": "Upstream gateway error",
+    "severity": "error",
+    "regex": "\\b50[234]\\b.*(?:Bad Gateway|Service Unavailable|Gateway Time-?out)",
+    "flags": "i",
+    "explanation": "A proxy or upstream service returned a 5xx gateway response.",
+    "sample": "HTTP 502 Bad Gateway"
+  },
+  {
+    "id": "net-econnreset",
+    "title": "Connection reset",
+    "severity": "warn",
+    "regex": "ECONNRESET",
+    "flags": "",
+    "explanation": "The peer closed the connection abruptly.",
+    "sample": "Error: read ECONNRESET"
+  },
+  {
+    "id": "net-cors",
+    "title": "CORS request blocked",
+    "severity": "warn",
+    "regex": "blocked by CORS policy",
+    "flags": "i",
+    "explanation": "The browser refused a cross-origin response without matching headers.",
+    "sample": "Access to fetch at 'http://localhost:3000/api' has been blocked by CORS policy"
+  },
+  {
+    "id": "net-proxy",
+    "title": "Proxy connection failed",
+    "severity": "error",
+    "regex": "(?:ProxyError|proxy connect)",
+    "flags": "",
+    "explanation": "The configured HTTP proxy could not be reached.",
+    "sample": "ProxyError: proxy connect ECONNREFUSED 127.0.0.1:8080"
+  }
+]

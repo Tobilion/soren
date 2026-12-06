@@ -18,6 +18,7 @@ import '@/contract/windowChrome';
 import '@/contract/flashcardsImport';
 import '@/contract/powerSecrets';
 import '@/contract/powerPorts';
+import '@/contract/powerLogs';
 
 const api: WindowSorenApi = {
   electronVersion: process.versions.electron,

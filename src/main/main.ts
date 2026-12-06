@@ -65,6 +65,8 @@ import {
 import { registerFlashcardsIpcHandlers } from './flashcards/flashcardsIpc';
 import { registerSecretsIpcHandlers } from './power/secretsIpc';
 import { registerPortsIpcHandlers } from './power/portsIpc';
+import { registerLogsIpcHandlers } from './power/logsIpc';
+import { LOGS_EVENT } from '@/contract/powerLogs';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
@@ -193,6 +195,13 @@ app.whenReady().then(async () => {
 
   // Phase 10c: port listing and guarded process termination.
   registerPortsIpcHandlers();
+
+  // Phase 10d: log tailing and watching; the lifecycle stop clears every timer.
+  registerLogsIpcHandlers({
+    send: (event) => sendToRenderer(LOGS_EVENT, event),
+    lifecycle,
+    logger: { info: (message) => logMainEvent(message) },
+  });
 
   // 7c: main persists outages/tests from the engine's tick stream; the engine
   // utility process persists individual samples to the same SQLite file.

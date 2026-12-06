@@ -1,0 +1,92 @@
+[
+  {
+    "id": "generic-out-of-memory",
+    "title": "Out of memory",
+    "severity": "critical",
+    "regex": "(?:out of memory|OutOfMemoryError)",
+    "flags": "i",
+    "explanation": "The process could not allocate more memory.",
+    "sample": "java.lang.OutOfMemoryError: Java heap space"
+  },
+  {
+    "id": "generic-permission-denied",
+    "title": "Permission denied",
+    "severity": "error",
+    "regex": "permission denied",
+    "flags": "i",
+    "explanation": "The operating system denied access to a resource.",
+    "sample": "bash: ./deploy.sh: permission denied"
+  },
+  {
+    "id": "generic-disk-full",
+    "title": "Disk full",
+    "severity": "critical",
+    "regex": "no space left on device",
+    "flags": "i",
+    "explanation": "The filesystem has no free space for the write.",
+    "sample": "write error: no space left on device"
+  },
+  {
+    "id": "generic-port-in-use",
+    "title": "Address already in use",
+    "severity": "error",
+    "regex": "address already in use",
+    "flags": "i",
+    "explanation": "The requested bind address is owned by another process.",
+    "sample": "bind: address already in use"
+  },
+  {
+    "id": "generic-file-not-found",
+    "title": "File or directory missing",
+    "severity": "error",
+    "regex": "ENOENT: no such file or directory",
+    "flags": "",
+    "explanation": "A required path does not exist.",
+    "sample": "Error: ENOENT: no such file or directory, open 'config/local.json'"
+  },
+  {
+    "id": "generic-segfault",
+    "title": "Segmentation fault",
+    "severity": "critical",
+    "regex": "(?:Segmentation fault|SIGSEGV)",
+    "flags": "",
+    "explanation": "Native code accessed invalid memory and the process crashed.",
+    "sample": "Segmentation fault (core dumped)"
+  },
+  {
+    "id": "generic-stack-overflow",
+    "title": "Stack overflow",
+    "severity": "critical",
+    "regex": "(?:stack overflow|Maximum call stack size exceeded)",
+    "flags": "i",
+    "explanation": "Recursion or native stack usage exceeded the limit.",
+    "sample": "RangeError: Maximum call stack size exceeded"
+  },
+  {
+    "id": "generic-panic",
+    "title": "Runtime panic",
+    "severity": "critical",
+    "regex": "panic: (.+)",
+    "flags": "",
+    "explanation": "The runtime entered an unrecoverable state.",
+    "sample": "panic: runtime error: invalid memory address or nil pointer dereference"
+  },
+  {
+    "id": "generic-fatal",
+    "title": "Fatal error",
+    "severity": "critical",
+    "regex": "FATAL ERROR: (.+)",
+    "flags": "",
+    "explanation": "The runtime logged a fatal condition before stopping.",
+    "sample": "FATAL ERROR: Ineffective mark-compacts near heap limit"
+  },
+  {
+    "id": "generic-warning",
+    "title": "Warning",
+    "severity": "warn",
+    "regex": "\\bWARN(?:ING)?\\b[: ]+(.+)",
+    "flags": "",
+    "explanation": "The application logged a warning that may need attention.",
+    "sample": "WARN  config cache is stale, reloading from disk"
+  }
+]

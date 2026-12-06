@@ -1,0 +1,74 @@
+[
+  {
+    "id": "postgres-fatal",
+    "title": "PostgreSQL fatal error",
+    "severity": "critical",
+    "regex": "FATAL:\\s+(.+)",
+    "flags": "",
+    "explanation": "The PostgreSQL server aborted the connection or startup.",
+    "sample": "FATAL:  database \"soren\" does not exist"
+  },
+  {
+    "id": "postgres-auth",
+    "title": "PostgreSQL authentication failed",
+    "severity": "error",
+    "regex": "password authentication failed for user \"([^\"]+)\"",
+    "flags": "",
+    "explanation": "The supplied database credentials were rejected.",
+    "sample": "FATAL:  password authentication failed for user \"app\""
+  },
+  {
+    "id": "mysql-access",
+    "title": "MySQL access denied",
+    "severity": "error",
+    "regex": "Access denied for user '([^']+)'",
+    "flags": "",
+    "explanation": "MySQL rejected the user or the host grant.",
+    "sample": "ERROR 1045 (28000): Access denied for user 'root'@'localhost'"
+  },
+  {
+    "id": "mysql-connection",
+    "title": "MySQL connection failed",
+    "severity": "error",
+    "regex": "Can't connect to MySQL server",
+    "flags": "",
+    "explanation": "The client could not reach the MySQL server.",
+    "sample": "ERROR 2002 (HY000): Can't connect to MySQL server on '127.0.0.1' (10061)"
+  },
+  {
+    "id": "sqlite-locked",
+    "title": "SQLite database locked",
+    "severity": "warn",
+    "regex": "database is locked",
+    "flags": "",
+    "explanation": "Another connection holds a write lock on the database.",
+    "sample": "Error: SQLITE_BUSY: database is locked"
+  },
+  {
+    "id": "mongo-selection",
+    "title": "MongoDB server unreachable",
+    "severity": "error",
+    "regex": "MongoServerSelectionError: (.+)",
+    "flags": "",
+    "explanation": "The driver could not select a healthy MongoDB server.",
+    "sample": "MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017"
+  },
+  {
+    "id": "redis-maxclients",
+    "title": "Redis client limit reached",
+    "severity": "error",
+    "regex": "ERR max number of clients reached",
+    "flags": "",
+    "explanation": "Redis refused the connection because its client limit was reached.",
+    "sample": "ReplyError: ERR max number of clients reached"
+  },
+  {
+    "id": "postgres-deadlock",
+    "title": "Database deadlock",
+    "severity": "warn",
+    "regex": "deadlock detected",
+    "flags": "",
+    "explanation": "Two transactions waited on each other and one was aborted.",
+    "sample": "ERROR:  deadlock detected"
+  }
+]

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "dotnet-unhandled",
+    "title": ".NET unhandled exception",
+    "severity": "error",
+    "regex": "Unhandled exception\\. (.+)",
+    "flags": "",
+    "explanation": "A .NET exception escaped the application boundary.",
+    "sample": "Unhandled exception. System.InvalidOperationException: Sequence contains no elements"
+  },
+  {
+    "id": "dotnet-nu1101",
+    "title": "NuGet package missing",
+    "severity": "error",
+    "regex": "NU1101: Unable to find package (.+)",
+    "flags": "",
+    "explanation": "NuGet could not resolve a package reference.",
+    "sample": "error NU1101: Unable to find package Newtonsoft.Json.Bson"
+  },
+  {
+    "id": "dotnet-cs",
+    "title": "C# compile error",
+    "severity": "error",
+    "regex": "error CS\\d{4}: (.+)",
+    "flags": "",
+    "explanation": "The C# compiler rejected the source.",
+    "sample": "Program.cs(14,9): error CS0103: The name 'builder' does not exist in the current context"
+  },
+  {
+    "id": "dotnet-msb",
+    "title": "MSBuild error",
+    "severity": "error",
+    "regex": "error MSB\\d{4}: (.+)",
+    "flags": "",
+    "explanation": "MSBuild failed while evaluating or running a target.",
+    "sample": "error MSB3021: Unable to copy file because it is being used by another process."
+  },
+  {
+    "id": "dotnet-kestrel",
+    "title": "Kestrel bind failed",
+    "severity": "error",
+    "regex": "Failed to bind to address (.+)",
+    "flags": "",
+    "explanation": "The ASP.NET Core server could not bind its listen address.",
+    "sample": "Failed to bind to address http://127.0.0.1:5000: address already in use."
+  },
+  {
+    "id": "dotnet-null-ref",
+    "title": "Null reference",
+    "severity": "error",
+    "regex": "System\\.NullReferenceException",
+    "flags": "",
+    "explanation": "Code dereferenced an object that was null.",
+    "sample": "System.NullReferenceException: Object reference not set to an instance of an object."
+  },
+  {
+    "id": "dotnet-sql",
+    "title": "SQL Server exception",
+    "severity": "error",
+    "regex": "System\\.Data\\.SqlClient\\.SqlException",
+    "flags": "",
+    "explanation": "A SQL Server operation failed.",
+    "sample": "System.Data.SqlClient.SqlException: A network-related or instance-specific error occurred."
+  },
+  {
+    "id": "dotnet-json",
+    "title": "JSON deserialization failed",
+    "severity": "error",
+    "regex": "System\\.Text\\.Json\\.JsonException",
+    "flags": "",
+    "explanation": "The payload did not match the expected JSON shape.",
+    "sample": "System.Text.Json.JsonException: The JSON value could not be converted to System.Int32."
+  }
+]

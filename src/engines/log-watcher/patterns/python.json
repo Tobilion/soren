@@ -1,0 +1,74 @@
+[
+  {
+    "id": "python-traceback",
+    "title": "Python traceback",
+    "severity": "error",
+    "regex": "^Traceback \\(most recent call last\\):",
+    "flags": "",
+    "explanation": "An unhandled Python exception produced a traceback.",
+    "sample": "Traceback (most recent call last):"
+  },
+  {
+    "id": "python-module-not-found",
+    "title": "Python module missing",
+    "severity": "error",
+    "regex": "ModuleNotFoundError: No module named '([^']+)'",
+    "flags": "",
+    "explanation": "The interpreter could not import a module that is not installed.",
+    "sample": "ModuleNotFoundError: No module named 'requests'"
+  },
+  {
+    "id": "python-import-error",
+    "title": "Python import failed",
+    "severity": "error",
+    "regex": "ImportError: (.+)",
+    "flags": "",
+    "explanation": "An import exists but could not be loaded.",
+    "sample": "ImportError: cannot import name 'escape' from 'jinja2'"
+  },
+  {
+    "id": "python-syntax-error",
+    "title": "Python syntax error",
+    "severity": "error",
+    "regex": "SyntaxError: (.+)",
+    "flags": "",
+    "explanation": "The Python source could not be parsed.",
+    "sample": "SyntaxError: invalid syntax"
+  },
+  {
+    "id": "python-django-error",
+    "title": "Django exception",
+    "severity": "error",
+    "regex": "django\\.core\\.exceptions\\.(\\w+): (.+)",
+    "flags": "",
+    "explanation": "Django raised a framework-level exception.",
+    "sample": "django.core.exceptions.ImproperlyConfigured: settings.DATABASES is improperly configured"
+  },
+  {
+    "id": "python-pip-conflict",
+    "title": "pip dependency conflict",
+    "severity": "warn",
+    "regex": "ERROR: pip's dependency resolver does not currently take into account",
+    "flags": "",
+    "explanation": "Installed packages disagree about a shared dependency version.",
+    "sample": "ERROR: pip's dependency resolver does not currently take into account all the packages that are installed."
+  },
+  {
+    "id": "python-unicode",
+    "title": "Unicode decoding failed",
+    "severity": "error",
+    "regex": "UnicodeDecodeError: (.+)",
+    "flags": "",
+    "explanation": "A byte sequence did not match the expected text encoding.",
+    "sample": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0"
+  },
+  {
+    "id": "python-permission",
+    "title": "Python permission error",
+    "severity": "error",
+    "regex": "PermissionError: \\[Errno 13\\]",
+    "flags": "",
+    "explanation": "The interpreter lacks permission for the requested file operation.",
+    "sample": "PermissionError: [Errno 13] Permission denied: '/var/log/app.log'"
+  }
+]

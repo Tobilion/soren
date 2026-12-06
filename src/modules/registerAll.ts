@@ -19,6 +19,9 @@ import { focusManifest } from './focus/manifest';
 import { FocusScreenOverlay } from './focus/FocusScreenOverlay';
 import { FocusWidget } from './focus/FocusWidget';
 import { FocusWindow } from './focus/Window';
+import { logsManifest } from './logs/manifest';
+import { setLogsSuspended } from './logs/logsRuntime';
+import { LogsWindow } from './logs/Window';
 import { networkManifest } from './network/manifest';
 import { resumeNetworkModule, suspendNetworkModule } from './network/networkRuntime';
 import { NetworkWidget, NetworkWindow } from './network/Window';
@@ -210,6 +213,26 @@ export function registerAllApps(): void {
         },
       ],
       lifecycle: createNoopLifecycle('secrets'),
+    },
+    {
+      id: 'logs',
+      manifest: logsManifest,
+      Window: LogsWindow,
+      commands: [
+        {
+          id: 'logs.open',
+          title: 'Open Log Watcher',
+          subtitle: 'Tail a log file and group repeated errors',
+          keywords: ['logs', 'tail', 'watch', 'errors', 'diagnostics'],
+          run: () => eventBus.emit('window.open', { appId: 'logs' }),
+        },
+      ],
+      lifecycle: {
+        onActivate: () => setLogsSuspended(false),
+        onSuspend: () => setLogsSuspended(true),
+        onResume: () => setLogsSuspended(false),
+        onDispose: () => setLogsSuspended(true),
+      },
     },
     {
       id: 'ports',
