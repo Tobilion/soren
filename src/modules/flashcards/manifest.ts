@@ -7,7 +7,7 @@ export const flashcardsManifest: AppManifest = {
   accentHue: 255,
   minSize: { w: 400, h: 300 },
   defaultSize: { w: 660, h: 460 },
-  permissions: ['storage'],
+  permissions: ['storage', 'fs.read'],
   identity: {
     headerStyle: 'serif',
     surface: 'default',

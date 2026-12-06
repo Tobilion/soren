@@ -107,7 +107,7 @@ function StudyFlashImportBody({ onClose }: { onClose: () => void }): React.React
     setResult(confirmed.value);
     setReport(null);
     setPhase('done');
-    await load(true);
+    await load(true, true);
     pushToast({
       title: 'StudyFlash import complete',
       description: `${confirmed.value.inserted.cards} cards, ${confirmed.value.inserted.reviews} reviews added.`,

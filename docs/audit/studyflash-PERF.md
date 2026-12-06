@@ -1,6 +1,6 @@
 # Flashcards 10k-card review start (Phase 9e)
 
-Status: **MEASURED** on 2026-12-05, Windows, Node `v24.18.0` (Vitest 5.1.0, serial perf config).
+Status: **MEASURED** on 2026-12-06, Windows, Node `v24.18.0` (Vitest 5.1.0, serial perf config).
 
 ## What is measured
 
@@ -39,7 +39,12 @@ npx vitest run --config vitest.perf.config.ts \
 
 | Case | Median | p95 | Max | Budget |
 |---|---:|---:|---:|---:|
-| 10,000 cards, all due | 0.12 ms | 0.36 ms | 1.98 ms | < 500 ms |
-| 10,000 cards, 10 due | 1.09 ms | 3.07 ms | 3.91 ms | < 500 ms |
+| 10,000 cards, all due | 0.10 ms | 0.21 ms | 2.05 ms | < 500 ms |
+| 10,000 cards, 10 due | 1.05 ms | 1.76 ms | 7.79 ms | < 500 ms |
+
+These are the final audit rerun numbers after a clean `npm ci`; earlier runs
+measured maxima of 1.06/0.88 ms, 0.83/4.57 ms and 1.98/3.91 ms respectively. All
+runs are far below the budget, and the variation is run-to-run noise rather than
+a regression.
 
 The full perf suite (`npm run test:perf`) also passes with this file included.

@@ -60,3 +60,19 @@ main bridge.
 | `window:titlebarOverlay` | renderer → main | `{color, symbolColor, height?}` | `{ok}` | none | `src/contract/windowChrome.ts` |
 | `window:toggleMaximize` | renderer → main | `{}` | `{maximized, fullscreen}` | none | same |
 | `window:state` | renderer → main | `{}` | `{maximized, fullscreen}` | none | same |
+
+## Phase 9 flashcards channels
+
+The renderer never opens SQLite or the filesystem. Main copies the chosen
+StudyFlash database (plus `-wal`/`-shm`) to a temp directory, hashes the original
+before and after the copy, and binds the dry-run report to that exact copy. The
+confirm handler re-checks both hashes, writes a `VACUUM INTO` backup under
+`<userData>/storage/backups/`, and applies the import in one transaction.
+
+| Channel | Direction | Input | Response | Permission | Declared in |
+|---|---|---|---|---|---|
+| `flashcards:load` | renderer → main | `{}` | `Result<FlashcardsSnapshot>` | `storage` | `src/contract/flashcardsImport.ts` |
+| `flashcards:save` | renderer → main | `{snapshot}` | `Result<void>` | `storage` | same |
+| `flashcards:import:pick` | renderer → main | `{}` | `Result<FlashcardsImportReport \| null>` (null = picker canceled) | `fs.read` | same |
+| `flashcards:import:confirm` | renderer → main | `{token: string (1-128)}` | `Result<FlashcardsImportResult>` | `fs.read`, `storage` | same |
+| `flashcards:import:cancel` | renderer → main | `{token: string (1-128)}` | `{canceled: boolean}` | `fs.read` | same |

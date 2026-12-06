@@ -42,7 +42,8 @@
 - **Settings -> Developer -> Home Canvas Telemetry** displays live `particleCount`, `fps`, `governorLevel`, `loopMode`, and provides the **`Throttle CPU`** toggle (`throttleCpu`) to inject `>= 34 ms` simulated frame durations and trigger the frame-time governor step-down + single toast.
 
 ## `MockFlashcardsService` (`src/services/flashcards/flashcards.mock.ts`)
-- Seeds a 4-level hierarchy (`year -> semester -> course -> topic`) with CS coursework cards (`CSC 301`, `ENG 204`) and 7 days of review logs under `STORAGE_KEYS.FLASHCARDS` (`flashcards.v1`).
+- Browser-preview/test only: Electron selects `RealFlashcardsService` (typed IPC to main SQLite) whenever the preload bridge exists.
+- Seeds a 4-level hierarchy (`year -> semester -> course -> topic`) with CS coursework cards (`CSC 301`, `ENG 204`) and 14 days of review logs under `STORAGE_KEYS.FLASHCARDS` (`flashcards.v1`).
 - Fault modes (`flashcardsFaultMode`): `'normal' | 'empty' | 'loading' | 'error' | 'fail-save'`.
 
 ## `MockFocusService` (`src/services/focus/focus.mock.ts`) & `MockMockControls`
@@ -76,4 +77,4 @@
 | Browser `window.Notification` | `src/core/scheduler/dispatchReminder.ts` | Native Electron `Notification` with action callbacks |
 | `MOCK_PROJECTS` dev server & PTY stream | `src/services/projects/projects.mock.ts`, `src/services/console/console.mock.ts` | Real `node-pty` child-process runner + git stash checkpoints |
 | Lagos diurnal probe/speed-test generator | `src/services/network/network.mock.ts` | Multi-target ICMP/HTTP probe worker & speed-test runner |
-| Simulated StudyFlash SM-2 mapping | `src/modules/flashcards/logic/sm2.ts` | Reconciled against live StudyFlash SQLite data importer |
+| Simulated StudyFlash SM-2 mapping | `src/engines/studyflash/sm2.ts` (single shared engine; old `src/modules/flashcards/logic/sm2.ts` path removed) | Real engine in Phase 9; legacy parity measured in `docs/audit/studyflash-SM2-PARITY.md` |

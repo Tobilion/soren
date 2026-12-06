@@ -57,7 +57,7 @@ Same instance as `NetworkService` in `src/services/index.ts` (do NOT start a sec
 | Soren method | StudyFlash unit |
 |---|---|
 | `loadAll()` / `saveAll()` | StudyFlash schema, SM-2, review/stats (see `studyflash.md`) |
-| SM-2 parity | `studyflash.md` §SM-2-duplication findings; Soren keeps one shared module used by UI preview + service |
+| SM-2 parity | `docs/audit/studyflash-SM2-PARITY.md`; Soren keeps one shared module (`src/engines/studyflash/sm2.ts`) used by UI preview + service |
 
 ## 10. FocusService → Soren Stage A (`src/modules/focus/*`) — new, ported to `src/engines/focus/` in Phase 9 if it has Stage B items
 

@@ -126,7 +126,7 @@ declareChannel(FLASHCARDS_IMPORT_PICK, z.object({}), {
 
 declareChannel(
   FLASHCARDS_IMPORT_CONFIRM,
-  z.object({ token: z.string().min(1) }),
+  z.object({ token: z.string().min(1).max(128) }),
   {
     response: flashcardsResult(FlashcardsImportResultSchema),
     permissions: ['fs.read', 'storage'],
@@ -136,7 +136,7 @@ declareChannel(
 
 declareChannel(
   FLASHCARDS_IMPORT_CANCEL,
-  z.object({ token: z.string().min(1) }),
+  z.object({ token: z.string().min(1).max(128) }),
   {
     response: z.object({ canceled: z.boolean() }),
     permissions: ['fs.read'],

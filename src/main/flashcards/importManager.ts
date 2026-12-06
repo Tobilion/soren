@@ -27,6 +27,7 @@ interface PendingImport {
   dir: string;
   sourceDb: string;
   sourceHash: FlashcardsImportReport['sourceHash'];
+  copyHash: FlashcardsImportReport['sourceHash'];
   report: FlashcardsImportReport;
   readResult: StudyFlashReadResult;
   createdAt: number;
@@ -48,7 +49,18 @@ export interface FlashcardsImportManager {
 }
 
 function hashFile(file: string): string {
-  return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const hash = createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  try {
+    let read = 0;
+    while ((read = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      hash.update(buffer.subarray(0, read));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hash.digest('hex');
 }
 
 function hashSource(dbFile: string): FlashcardsImportReport['sourceHash'] {
@@ -102,10 +114,16 @@ function sameCard(a: FlashcardItem, b: FlashcardItem): boolean {
     a.easeFactor === b.easeFactor &&
     a.intervalDays === b.intervalDays &&
     a.repetitions === b.repetitions &&
+    a.lapses === b.lapses &&
+    a.learningStep === b.learningStep &&
     a.dueAt === b.dueAt &&
+    a.suspended === b.suspended &&
+    a.createdAt === b.createdAt &&
+    a.updatedAt === b.updatedAt &&
     JSON.stringify(a.tags) === JSON.stringify(b.tags) &&
     a.frontImageDataUrl === b.frontImageDataUrl &&
-    a.backImageDataUrl === b.backImageDataUrl
+    a.backImageDataUrl === b.backImageDataUrl &&
+    a.legacyJson === b.legacyJson
   );
 }
 
@@ -199,6 +217,7 @@ export function createFlashcardsImportManager(
       dir,
       sourceDb: sourceFile,
       sourceHash: after,
+      copyHash: hashSource(copy),
       report,
       readResult,
       createdAt: now(),
@@ -221,6 +240,9 @@ export function createFlashcardsImportManager(
     }
 
     const copy = path.join(item.dir, 'studyflash.db');
+    if (!sameHash(hashSource(copy), item.copyHash)) {
+      throw new Error('The reviewed copy changed before import. Choose the database again.');
+    }
     const reRead = readStudyFlashSource(copy);
     if (fingerprint(reRead) !== fingerprint(item.readResult)) {
       throw new Error('The reviewed copy changed before import. Choose the database again.');

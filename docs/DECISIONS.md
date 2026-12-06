@@ -51,7 +51,7 @@
 27. **`PlatformService.getOS()` Stage A/B boundary:** Mock reads `navigator.userAgentData?.platform || navigator.platform || navigator.userAgent` (`Win32 -> win32 -> windows`, `MacIntel -> darwin -> mac`, `Linux -> linux -> minimal`, unknown -> `minimal`, unavailable -> `mac`). Stage B replaces this implementation cleanly with `process.platform` exposed over Electron contextBridge preload.
 
 ## Decisions (Phase 4 — Study, Toolbox, Focus & Reminders Calendar)
-28. **Single SM-2 implementation (`src/modules/flashcards/logic/sm2.ts`):** Uses `RATING_TO_QUALITY` (`Again=0 -> 1`, `Hard=1 -> 3`, `Good=2 -> 4`, `Easy=3 -> 5`) marked `RECONCILE_WITH_STUDYFLASH`. This mapping table must match StudyFlash's existing results on the same inputs — to be verified in Stage B against the real code. Enforces `EF >= 1.3`, learning steps (`[1, 10]` min), leech flag default `5`, and non-persisting `cram` session mode.
+28. **Single SM-2 implementation (`src/engines/studyflash/sm2.ts`, moved from `src/modules/flashcards/logic/sm2.ts` in Phase 9):** Uses `RATING_TO_QUALITY` (`Again=0 -> 1`, `Hard=1 -> 3`, `Good=2 -> 4`, `Easy=3 -> 5`). Enforces `EF >= 1.3`, learning steps (`[1, 10]` min), leech flag default `5`, and non-persisting `cram` session mode. Phase 9 measured the legacy parity rather than assuming it: 261 of 320 generated inputs diverge. See `docs/audit/studyflash-SM2-PARITY.md`; reconciling the policy remains a decision for Tobi.
 29. **Toolbox & Pinned Tool Windows (`src/tools/`, `src/shell/Desk/dockStore.ts`):** Tools register dynamically via `toolRegistry` with `defaultSize`, `minSize`, and `pinnable: true`. Pinning adds tools to global `DOCK` (`dock.v1`, max 9 visible icons + `"..."` overflow popover; Home locked first; running apps forced visible; unknown IDs dropped). Calculator is pinned by default and uses a recursive-descent parser (zero `eval`/`Function`); Regex tester runs in a dedicated Web Worker with a `250ms` timeout guard.
 30. **Single Focus & Timer Time Engine (`src/services/focus/`):** One timestamp-driven engine backs `FocusService` sessions, Pomodoro cycles, named countdown timers (`setTimeout` one-shot scheduling + WebAudio chime), Stopwatch laps, TopBar unified badge, Scene `startTimer`, and the Flashcards streak `focusMinutesProvider`. No second interval counter exists. Focus DND suppresses normal toasts while allowing High-priority reminders and timer alarms through.
 31. **Reminders Calendar View (`src/modules/reminders/logic/calendar.ts`):** Pure helpers expand occurrences across Month (`6x7`), Week (`7-col`), and 30-day Agenda views (`occurrencesInRange` capped at `500` instances per view with `"…more"` indicator). Drag-and-drop and `"Move to…"` preserve local time-of-day on one-time reminders cleanly with Undo, while repeating rules must be edited in the form.
@@ -286,3 +286,24 @@ A custom frameless title bar (drag region, window controls, in-app menu) was def
 - **Known gap:** snapshots written by the old mock service to the `flashcards.v1` storage key are
   not auto-migrated into the real tables. They were demo/Stage A data; the Phase 9 data path is
   StudyFlash import. A one-time migration remains a decision if those cards matter.
+- **Debt / deferred (Phase 9 audit):**
+  - **SM-2 policy:** 261 of 320 parity inputs diverge from StudyFlash. Tobi must choose keep
+    Soren's policy, port the legacy policy, or add a per-card scheduler flag. No automatic
+    reconciliation was applied.
+  - **`src/main/main.ts` is 452 lines** (418 before Phase 9). It passes all gates but exceeds the
+    ~400-line guideline; split window creation, service boot and IPC registration in a later
+    refactor.
+  - **Packaging workaround:** `electron-builder` intermittently hits `EBUSY` while editing
+    `win-unpacked\Soren.exe`. The audit build used `--config.win.signAndEditExecutable=false`,
+    applied metadata/icon with `resedit`, then built NSIS with `--prepackaged`. The normal
+    `npm run dist` path should be fixed rather than relying on this manual sequence.
+  - **Dependency audit:** clean `npm ci` reported 13 vulnerabilities (11 moderate, 1 high,
+    1 critical) and 4 blocked install scripts (`@google/genai`, `electron-winstaller`, `esbuild`,
+    `protobufjs`). No runtime failure observed; schedule a dependency review.
+  - **Formatting:** `npm run format:check` reports 159 pre-existing unformatted files; it is not
+    a required gate and was not mass-reformatted.
+  - **Audit probes not run:** closing the Flashcards window mid-import, 400px/ultra-wide resize
+    of the review stage, storage-full during save, pasting very large card text, duplicate deck
+    names, and RTL/long-word UI rendering. These are deferred manual checks, not known failures.
+  - **Legacy sessions:** imported `study_sessions` rows are stored and counted but have no
+    dedicated UI surface yet.

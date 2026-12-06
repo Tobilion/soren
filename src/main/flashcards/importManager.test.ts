@@ -61,7 +61,7 @@ function sha256(file: string): string {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-function setup() {
+function setup(now?: () => number) {
   const root = tempDir();
   const source = path.join(root, 'studyflash.db');
   writeSource(source);
@@ -75,6 +75,7 @@ function setup() {
     store,
     databaseFile,
     tempRoot: path.join(root, 'temp'),
+    ...(now ? { now } : {}),
   });
   return { root, source, databaseFile, store, table, manager };
 }
@@ -144,6 +145,38 @@ describe('StudyFlash import manager', () => {
 
     expect(() => manager.confirm(report.token)).toThrow(/changed after the dry run/);
     expect(table.loadAll().nodes).toHaveLength(0);
+  });
+
+  it('refuses to import if the reviewed copy changed after the report', () => {
+    const { root, source, table, manager } = setup();
+    const report = manager.pick(source);
+    const tempRoot = path.join(root, 'temp');
+    const copyDir = fs.readdirSync(tempRoot)[0];
+    if (!copyDir) throw new Error('Expected a copied import directory.');
+    const copy = path.join(tempRoot, copyDir, 'studyflash.db');
+    const db = new DatabaseSync(copy);
+    db.exec("UPDATE flashcards SET question = 'Tampered after review' WHERE id = 1");
+    db.close();
+
+    expect(() => manager.confirm(report.token)).toThrow(/reviewed copy changed/);
+    expect(table.loadAll().cards).toHaveLength(0);
+  });
+
+  it('rejects a second confirm for the same reviewed copy', () => {
+    const { source, table, manager } = setup();
+    const report = manager.pick(source);
+    manager.confirm(report.token);
+    expect(() => manager.confirm(report.token)).toThrow(/expired/);
+    expect(table.loadAll().cards).toHaveLength(2);
+  });
+
+  it('expires a pending report after 30 minutes without importing', () => {
+    let clock = 1_000;
+    const { source, table, manager } = setup(() => clock);
+    const report = manager.pick(source);
+    clock += 30 * 60 * 1000 + 1;
+    expect(() => manager.confirm(report.token)).toThrow(/expired/);
+    expect(table.loadAll().cards).toHaveLength(0);
   });
 
   it('cancels and removes the copied database', () => {

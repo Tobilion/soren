@@ -53,7 +53,7 @@ interface FlashcardsStore {
   loadError: string | null;
   saveError: string | null;
 
-  load: (force?: boolean) => Promise<void>;
+  load: (force?: boolean, silent?: boolean) => Promise<void>;
   setViewMode: (mode: FlashcardsViewMode) => void;
   selectNode: (nodeId: string | null) => void;
   selectCard: (cardId: string | null) => void;
@@ -153,14 +153,20 @@ export const useFlashcardsStore = create<FlashcardsStore>((set, get) => {
       registerLinkableProvider('flashcards', () => buildLinkableFlashcardEntities(get().nodes));
     },
 
-    load: async (force = false) => {
+    load: async (force = false, silent = false) => {
       if (!force && get().loadState === 'loading') return;
-      set({ loadState: 'loading', loadError: null });
+      // A silent refresh keeps the current view mounted. The import modal uses it
+      // so the success report is not replaced by the window's loading skeleton.
+      if (!silent) set({ loadState: 'loading', loadError: null });
       const [res, uiRes] = await Promise.all([
         getServices().flashcards.loadAll(),
         getServices().storage.get<PersistedUi>(STORAGE_KEYS.FLASHCARDS_UI),
       ]);
       if (!res.ok) {
+        if (silent) {
+          set({ loadError: res.error.message });
+          return;
+        }
         set({ loadState: 'error', loadError: res.error.message });
         return;
       }

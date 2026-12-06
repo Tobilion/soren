@@ -266,4 +266,29 @@ describe('StudyFlash read-only reader', () => {
       ]),
     );
   });
+
+  it('caps anomalies at the contract limit and flags the overflow', () => {
+    const { file, db } = tempDb();
+    db.exec(LEGACY_SCHEMA);
+    db.exec(`
+      INSERT INTO years (id, label) VALUES (1, '100 Level');
+      INSERT INTO semesters (id, year_id, label) VALUES (1, 1, 'Alpha');
+      INSERT INTO courses (id, semester_id, name) VALUES (1, 1, 'CSC 101');
+      INSERT INTO topics (id, course_id, name) VALUES (1, 1, 'Algorithms');
+    `);
+    const insert = db.prepare(
+      `INSERT INTO flashcards
+        (id, topic_id, question, answer, ease_factor, interval, repetitions, due_date, created_at)
+        VALUES (?, 1, '', 'answer', 2.5, 0, 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')`,
+    );
+    db.exec('BEGIN');
+    for (let id = 1; id <= 510; id += 1) insert.run(id);
+    db.exec('COMMIT');
+    db.close();
+
+    const result = readStudyFlashSource(file);
+    expect(result.anomalies).toHaveLength(500);
+    expect(result.anomalies.at(-1)).toMatchObject({ kind: 'other' });
+    expect(result.anomalies.at(-1)?.detail).toMatch(/omitted after 499 entries/);
+  });
 });

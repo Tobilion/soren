@@ -8,9 +8,11 @@
 // Close other Soren instances first (single-instance lock).
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 const root = path.resolve(import.meta.dirname, '..');
 const exe = process.env.SOREN_PACKAGED_EXE ?? path.join(root, 'release', 'win-unpacked', 'Soren.exe');
@@ -28,6 +30,74 @@ const projectDir = path.join(e2eRoot, 'soren-e2e-app');
 const userDataDir = path.join(e2eRoot, 'user-data');
 fs.mkdirSync(projectDir, { recursive: true });
 fs.mkdirSync(userDataDir, { recursive: true });
+
+// Phase 9: a throwaway StudyFlash-shaped database with deterministic rows. The
+// packaged app imports it through the same read-only copy path a real user gets.
+const studyFlashDb = path.join(e2eRoot, 'studyflash-e2e.db');
+writeStudyFlashFixture(studyFlashDb);
+const studyFlashHashBefore = sha256File(studyFlashDb);
+
+function sha256File(file) {
+  return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function writeStudyFlashFixture(file) {
+  const db = new DatabaseSync(file);
+  db.exec(`
+    CREATE TABLE years (id INTEGER PRIMARY KEY, label TEXT NOT NULL);
+    CREATE TABLE semesters (id INTEGER PRIMARY KEY, year_id INTEGER NOT NULL, label TEXT NOT NULL);
+    CREATE TABLE courses (id INTEGER PRIMARY KEY, semester_id INTEGER NOT NULL, name TEXT NOT NULL, code TEXT DEFAULT '');
+    CREATE TABLE topics (id INTEGER PRIMARY KEY, course_id INTEGER NOT NULL, name TEXT NOT NULL, notes_link TEXT);
+    CREATE TABLE flashcards (
+      id INTEGER PRIMARY KEY, topic_id INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,
+      ease_factor REAL NOT NULL, interval REAL NOT NULL, repetitions INTEGER NOT NULL,
+      due_date TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    CREATE TABLE review_logs (
+      id INTEGER PRIMARY KEY, flashcard_id INTEGER NOT NULL, reviewed_at TEXT NOT NULL,
+      quality_rating INTEGER NOT NULL
+    );
+    CREATE TABLE study_sessions (
+      id INTEGER PRIMARY KEY, course_id INTEGER, started_at TEXT NOT NULL,
+      duration_min REAL NOT NULL, kind TEXT NOT NULL
+    );
+    INSERT INTO years (id, label) VALUES (1, '200 Level');
+    INSERT INTO semesters (id, year_id, label) VALUES (1, 1, 'Alpha');
+    INSERT INTO courses (id, semester_id, name, code) VALUES (1, 1, 'CSC 301', 'CSC301');
+    INSERT INTO topics (id, course_id, name, notes_link) VALUES (1, 1, 'Data Structures', 'notes://data-structures');
+    INSERT INTO flashcards (id, topic_id, question, answer, ease_factor, interval, repetitions, due_date, created_at)
+      VALUES (1, 1, 'What is a stack?', 'LIFO structure', 2.5, 6, 2, '2026-01-01 09:00:00', '2025-12-01 09:00:00');
+    INSERT INTO flashcards (id, topic_id, question, answer, ease_factor, interval, repetitions, due_date, created_at)
+      VALUES (2, 1, 'What is a queue?', 'FIFO structure', 2.3, 3, 1, '2026-01-01 09:00:00', '2025-12-01 09:00:00');
+    INSERT INTO flashcards (id, topic_id, question, answer, ease_factor, interval, repetitions, due_date, created_at)
+      VALUES (3, 1, 'What is a hash table?', 'Key-value map with hashing', 2.1, 1, 1, '2026-01-01 09:00:00', '2025-12-01 09:00:00');
+    INSERT INTO review_logs (id, flashcard_id, reviewed_at, quality_rating)
+      VALUES (1, 1, '2025-12-20 10:00:00', 2);
+    INSERT INTO review_logs (id, flashcard_id, reviewed_at, quality_rating)
+      VALUES (2, 2, '2025-12-21 10:00:00', 2);
+    INSERT INTO review_logs (id, flashcard_id, reviewed_at, quality_rating)
+      VALUES (3, 3, '2025-12-22 10:00:00', 0);
+    INSERT INTO study_sessions (id, course_id, started_at, duration_min, kind)
+      VALUES (1, 1, '2025-12-20 09:00:00', 25, 'work');
+  `);
+  db.close();
+}
+
+function readFlashcardsCounts(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const count = (table) => db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count;
+    return {
+      nodes: count('flashcards_nodes'),
+      cards: count('flashcards_cards'),
+      reviews: count('flashcards_reviews'),
+      sessions: count('flashcards_legacy_sessions'),
+    };
+  } finally {
+    db.close();
+  }
+}
+
 fs.writeFileSync(
   path.join(projectDir, 'package.json'),
   JSON.stringify(
@@ -65,6 +135,7 @@ const child = spawn(exe, [`--remote-debugging-port=${port}`], {
     ...process.env,
     SOREN_E2E_PICK_FOLDER: projectDir,
     SOREN_E2E_USER_DATA: userDataDir,
+    SOREN_E2E_STUDYFLASH: studyFlashDb,
   },
 });
 
@@ -234,7 +305,14 @@ try {
   await send('Network.enable');
   await send('Page.enable');
   await send('Page.reload', { ignoreCache: true });
-  await sleep(4_000);
+  // Wait for React to mount instead of assuming a fixed startup time; a cold
+  // packaged launch can exceed the old 4 s sleep on a busy machine.
+  const rootMounted = await waitFor(
+    `(document.getElementById('root')?.children.length ?? 0) > 0`,
+    20_000,
+  );
+  if (!rootMounted) throw new Error('React root did not mount within 20 s');
+  await sleep(1_000);
 
   const dom = JSON.parse(
     await evaluate(`JSON.stringify({
@@ -650,6 +728,180 @@ try {
   })()`);
   await sleep(300);
 
+  // Phase 9: open Flashcards, import the fixture through the real main-process
+  // copy/dry-run/confirm path, then start a review and rate one card with the
+  // keyboard. The throwaway userData database is checked after quit.
+  const flashcardsDock = await evaluate(`(() => {
+    const dock = document.querySelector('button[data-dock-btn="true"][data-dock-key="app:flashcards"]');
+    dock?.click();
+    return Boolean(dock);
+  })()`);
+  const flashcardsOpen = await waitFor(
+    `Boolean(document.querySelector('[data-testid="flashcards-window"]'))`,
+    15_000,
+  );
+  const libraryClicked = await evaluate(`(() => {
+    const group = document.querySelector('[aria-label="Flashcards view"]');
+    const btn = group
+      ? [...group.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Library')
+      : null;
+    btn?.click();
+    return Boolean(btn);
+  })()`);
+  const importButton = await click('[data-testid="studyflash-import-open"]');
+  const importPickReady = await waitFor(
+    `Boolean(document.querySelector('[data-testid="studyflash-import-pick"]'))`,
+    10_000,
+  );
+  const importPickClicked = await click('[data-testid="studyflash-import-pick"]');
+  const importReportReady = await waitFor(
+    `Boolean(document.querySelector('[data-testid="studyflash-import-report"]'))`,
+    20_000,
+  );
+  const readCountTable = async (testId) =>
+    JSON.parse(
+      await evaluate(`JSON.stringify((() => {
+        const root = document.querySelector('[data-testid="${testId}"]');
+        const rows = root ? [...root.querySelectorAll('table tbody tr')] : [];
+        return Object.fromEntries(rows.map((tr) => {
+          const cells = [...tr.children].map((cell) => (cell.textContent || '').trim());
+          return [cells[0], Number(cells[1])];
+        }));
+      })())`),
+    );
+  const reportCounts = await readCountTable('studyflash-import-report');
+  const confirmFocused = await evaluate(`(() => {
+    const btn = document.querySelector('[data-testid="studyflash-import-confirm"]');
+    if (!btn) return false;
+    btn.focus();
+    return document.activeElement === btn;
+  })()`);
+  let confirmViaKeyboard = false;
+  if (confirmFocused) {
+    for (const type of ['keyDown', 'char', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key: 'Enter',
+        code: 'Enter',
+        ...(type === 'char' ? { text: '\r', unmodifiedText: '\r' } : {}),
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13,
+      });
+    }
+    confirmViaKeyboard = await waitFor(
+      `Boolean(document.querySelector('[data-testid="studyflash-import-result"]'))`,
+      3_000,
+    );
+  }
+  let confirmFallbackClicked = false;
+  if (!confirmViaKeyboard) {
+    confirmFallbackClicked = await click('[data-testid="studyflash-import-confirm"]');
+  }
+  const importResultReady = await waitFor(
+    `Boolean(document.querySelector('[data-testid="studyflash-import-result"]'))`,
+    20_000,
+  );
+  const importErrorText = await evaluate(
+    `document.querySelector('[data-testid="studyflash-import-error"]')?.innerText || ''`,
+  );
+  const resultCounts = await readCountTable('studyflash-import-result');
+  const resultText = await evaluate(
+    `document.querySelector('[data-testid="studyflash-import-result"]')?.innerText || ''`,
+  );
+  await sleep(800);
+  const importDoneClicked = await evaluate(`(() => {
+    const root = document.querySelector('[data-testid="studyflash-import-result"]');
+    const btn = root
+      ? [...root.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Done')
+      : null;
+    btn?.click();
+    return Boolean(btn);
+  })()`);
+  const studyClicked = await evaluate(`(() => {
+    const group = document.querySelector('[aria-label="Flashcards view"]');
+    const btn = group
+      ? [...group.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Study')
+      : null;
+    btn?.click();
+    return Boolean(btn);
+  })()`);
+  const reviewStartReady = await waitFor(
+    `Boolean(document.querySelector('[data-testid="fc-start-review-btn"]'))`,
+    10_000,
+  );
+  const reviewStarted = await click('[data-testid="fc-start-review-btn"]');
+  const flipReady = await waitFor(
+    `Boolean(document.querySelector('[data-testid="fc-flip-btn"]'))`,
+    10_000,
+  );
+  const stageFocused = await evaluate(`(() => {
+    const stage = document.querySelector('[data-testid="fc-card-stage"]');
+    if (!stage) return false;
+    stage.focus();
+    return document.activeElement === stage;
+  })()`);
+  if (stageFocused) {
+    for (const type of ['keyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key: ' ',
+        code: 'Space',
+        windowsVirtualKeyCode: 32,
+        nativeVirtualKeyCode: 32,
+      });
+    }
+  }
+  const ratingReady = await waitFor(
+    `Boolean(document.querySelector('[data-testid="fc-rate-2"]'))`,
+    5_000,
+  );
+  if (ratingReady) {
+    for (const type of ['keyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key: '3',
+        code: 'Digit3',
+        windowsVirtualKeyCode: 51,
+        nativeVirtualKeyCode: 51,
+      });
+    }
+  }
+  const reviewProgressed = await waitFor(
+    `(document.querySelector('[data-testid="fc-progress-text"]')?.textContent || '').trim().startsWith('1 /')`,
+    5_000,
+  );
+  const progressText = await evaluate(
+    `(document.querySelector('[data-testid="fc-progress-text"]')?.textContent || '').trim()`,
+  );
+  await sleep(1_000);
+
+  // Phase 9 audit: prove the open Flashcards window follows each theme token set.
+  // The Settings cycle earlier proves the theme UI; this probes the phase screen.
+  const flashcardsThemes = [];
+  for (const themeId of ['cream', 'graphite', 'midnight']) {
+    await evaluate(`document.documentElement.setAttribute('data-theme', '${themeId}')`);
+    await sleep(150);
+    flashcardsThemes.push(
+      await evaluate(`(() => {
+        const win = document.querySelector('[data-testid="flashcards-window"]');
+        const style = win ? getComputedStyle(win) : null;
+        return {
+          theme: document.documentElement.getAttribute('data-theme') || '',
+          visible: Boolean(win && win.getBoundingClientRect().width > 0),
+          bg: style?.backgroundColor || '',
+          text: style?.color || '',
+        };
+      })()`),
+    );
+  }
+  await evaluate(
+    `document.documentElement.setAttribute('data-theme', ${JSON.stringify(initialTheme)})`,
+  );
+  await sleep(100);
+  const flashcardsThemeRestored = await evaluate(
+    `document.documentElement.getAttribute('data-theme') === ${JSON.stringify(initialTheme)}`,
+  );
+
   // Start again, then quit Soren gracefully and prove the child tree is gone.
   if (fs.existsSync(pidFile)) fs.rmSync(pidFile);
   if (fs.existsSync(portFile)) fs.rmSync(portFile);
@@ -678,6 +930,47 @@ try {
     ? await waitForListener(secondPid, secondPort, false)
     : false;
   const listenersAfterQuit = listeningFor(tree);
+
+  const studyFlashHashAfter = sha256File(studyFlashDb);
+  const sorenDbFile = path.join(userDataDir, 'storage', 'soren.db');
+  const storedFlashcards = fs.existsSync(sorenDbFile) ? readFlashcardsCounts(sorenDbFile) : null;
+  const backupDir = path.join(userDataDir, 'storage', 'backups');
+  const backupFiles = fs.existsSync(backupDir)
+    ? fs.readdirSync(backupDir).filter((name) => name.endsWith('.db'))
+    : [];
+
+  const flashcards = {
+    dock: flashcardsDock,
+    open: flashcardsOpen,
+    libraryClicked,
+    importButton,
+    importPickReady,
+    importPickClicked,
+    importReportReady,
+    reportCounts,
+    confirmFocused,
+    confirmViaKeyboard,
+    confirmFallbackClicked,
+    importResultReady,
+    importErrorText,
+    resultCounts,
+    resultVerified: resultText.includes('✗') ? false : resultText.includes('Import verified'),
+    importDoneClicked,
+    studyClicked,
+    reviewStartReady,
+    reviewStarted,
+    flipReady,
+    stageFocused,
+    ratingReady,
+    reviewProgressed,
+    progressText,
+    flashcardsThemes,
+    flashcardsThemeRestored,
+    sourceHashBefore: studyFlashHashBefore,
+    sourceHashAfter: studyFlashHashAfter,
+    storedCounts: storedFlashcards,
+    backups: backupFiles.length,
+  };
 
   const failedResources = events
     .filter((entry) => entry.method === 'Network.loadingFailed')
@@ -753,7 +1046,7 @@ try {
   };
   console.log(
     JSON.stringify(
-      { exe, dom, network, consoleUi, consoleRun, failedResources, exceptions, consoleErrors },
+      { exe, dom, network, consoleUi, consoleRun, flashcards, failedResources, exceptions, consoleErrors },
       null,
       2,
     ),
@@ -853,6 +1146,60 @@ try {
     problems.push(`Theme did not restore (${initialTheme} -> ${themeAfterRestore})`);
   }
   if (!settingsClosed) problems.push('Settings window did not close');
+  if (!flashcards.open) problems.push('Flashcards window did not open');
+  if (!flashcards.libraryClicked) problems.push('Flashcards Library tab did not open');
+  if (!flashcards.importButton || !flashcards.importPickReady || !flashcards.importPickClicked) {
+    problems.push('StudyFlash import picker did not open');
+  }
+  if (!flashcards.importReportReady) problems.push('StudyFlash dry-run report did not appear');
+  if (flashcards.reportCounts?.Cards !== 3 || flashcards.reportCounts?.Reviews !== 3) {
+    problems.push(`StudyFlash dry-run counts were ${JSON.stringify(flashcards.reportCounts)}`);
+  }
+  if (!flashcards.confirmFocused) problems.push('StudyFlash Confirm button could not be focused');
+  if (!flashcards.importResultReady) problems.push('StudyFlash import result did not appear');
+  if (flashcards.resultCounts?.Cards !== 3 || flashcards.resultCounts?.Reviews !== 3) {
+    problems.push(`StudyFlash inserted counts were ${JSON.stringify(flashcards.resultCounts)}`);
+  }
+  if (!flashcards.resultVerified) problems.push('StudyFlash import verification was not marked successful');
+  if (!flashcards.importDoneClicked) problems.push('StudyFlash result Done button was missing');
+  if (!flashcards.studyClicked || !flashcards.reviewStartReady || !flashcards.reviewStarted) {
+    problems.push('Flashcards review did not start');
+  }
+  if (!flashcards.flipReady || !flashcards.stageFocused) {
+    problems.push('Flashcards card stage was not keyboard-focusable');
+  }
+  if (!flashcards.ratingReady || !flashcards.reviewProgressed) {
+    problems.push('Keyboard rating did not advance the review');
+  }
+  if (
+    flashcards.flashcardsThemes.length !== 3 ||
+    flashcards.flashcardsThemes.some((entry) => !entry.visible || !entry.bg)
+  ) {
+    problems.push('Flashcards did not render under all three themes');
+  }
+  if (new Set(flashcards.flashcardsThemes.map((entry) => entry.bg)).size !== 3) {
+    problems.push('Flashcards theme surfaces are not distinct');
+  }
+  if (!flashcards.flashcardsThemeRestored) {
+    problems.push('Flashcards theme probe did not restore the active theme');
+  }
+  if (flashcards.sourceHashAfter !== flashcards.sourceHashBefore) {
+    problems.push('StudyFlash fixture changed during import');
+  }
+  if (!flashcards.storedCounts) {
+    problems.push('Packaged userData database is missing');
+  } else {
+    if (flashcards.storedCounts.cards !== 3) {
+      problems.push(`Stored cards were ${flashcards.storedCounts.cards}, expected 3`);
+    }
+    if (flashcards.storedCounts.reviews !== 4) {
+      problems.push(`Stored reviews were ${flashcards.storedCounts.reviews}, expected 4`);
+    }
+    if (flashcards.storedCounts.sessions !== 1) {
+      problems.push(`Stored legacy sessions were ${flashcards.storedCounts.sessions}, expected 1`);
+    }
+  }
+  if (flashcards.backups < 1) problems.push('Pre-import backup was not written');
   if (!runningAgain || !secondPid) problems.push('Second dev-server run did not start');
   if (!secondListener) problems.push(`Second dev server ${secondPid} did not listen`);
   if (!appExited) problems.push('Soren did not exit after Browser.close');

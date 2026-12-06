@@ -6,11 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { IpcMain } from 'electron';
 import { SqliteStore } from '@/core/storage/sqliteStore';
 import {
+  FLASHCARDS_IMPORT_CANCEL,
   FLASHCARDS_IMPORT_CONFIRM,
   FLASHCARDS_IMPORT_PICK,
   FLASHCARDS_LOAD,
   FLASHCARDS_SAVE,
 } from '@/contract/flashcardsImport';
+import { IPC_SCHEMAS } from '@/contract/ipc';
+import { flashcardsManifest } from '@/modules/flashcards/manifest';
 import { createFlashcardsTableStore } from './store';
 import { createFlashcardsImportManager } from './importManager';
 import { registerFlashcardsIpcHandlers } from './flashcardsIpc';
@@ -185,5 +188,34 @@ describe('flashcards IPC (Phase 9c)', () => {
     };
     expect(result.ok).toBe(false);
     expect(result.error.message).toMatch(/expired/);
+  });
+
+  it('rejects wrong token types and oversized tokens at the IPC boundary', async () => {
+    const { fake } = setup();
+    await expect(invoke(fake, FLASHCARDS_IMPORT_CONFIRM, { token: 42 })).rejects.toThrow(
+      /Invalid input/,
+    );
+    await expect(
+      invoke(fake, FLASHCARDS_IMPORT_CONFIRM, { token: 'x'.repeat(129) }),
+    ).rejects.toThrow(/Invalid input/);
+    await expect(
+      invoke(fake, FLASHCARDS_IMPORT_CANCEL, { token: ['x'] }),
+    ).rejects.toThrow(/Invalid input/);
+    expect(fake.handlers.has('flashcards:not-a-channel')).toBe(false);
+  });
+
+  it('declares every permission its IPC channels require in the app manifest', () => {
+    const manifestPermissions = new Set(flashcardsManifest.permissions);
+    for (const channel of [
+      FLASHCARDS_LOAD,
+      FLASHCARDS_SAVE,
+      FLASHCARDS_IMPORT_PICK,
+      FLASHCARDS_IMPORT_CONFIRM,
+      FLASHCARDS_IMPORT_CANCEL,
+    ]) {
+      for (const permission of IPC_SCHEMAS[channel]!.requiredPermissions) {
+        expect(manifestPermissions.has(permission)).toBe(true);
+      }
+    }
   });
 });

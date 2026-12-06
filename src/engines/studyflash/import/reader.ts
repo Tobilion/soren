@@ -75,14 +75,14 @@ export function readStudyFlashSource(file: string): StudyFlashReadResult {
       id: string | null,
       detail: string,
     ): void => {
-      if (anomalies.length >= MAX_ANOMALIES) {
+      if (anomalies.length >= MAX_ANOMALIES - 1) {
         if (!anomalyOverflow) {
           anomalyOverflow = true;
           anomalies.push({
             table,
             sourceId: null,
             kind: 'other',
-            detail: `Additional anomalies were omitted after ${MAX_ANOMALIES} entries.`,
+            detail: `Additional anomalies were omitted after ${MAX_ANOMALIES - 1} entries.`,
           });
         }
         return;

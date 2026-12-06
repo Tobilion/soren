@@ -220,11 +220,12 @@ Phase start was `edb7983`; tag `phase-8-done` remains there.
 - Whether to port the remaining 492 LPC rows and the deferred chat intents (file/git/tool
   skills) in a later phase.
 
-## Phase 9 - Real flashcards (implementation evidence; final audit pending)
+## Phase 9 - Real flashcards (implementation + audit evidence)
 
 Commits on local `main`: `3841258` + `3022748` (9a reader), `4e13834` (9b shared SM-2 and
-parity report), `54404da` (9c/9d real service + verified import), plus the 9e commit.
-No push or tag yet.
+parity report), `54404da` (9c/9d real service + verified import), `1ba8dbf` (9e perf),
+`6e66fff` (schema split), plus the audit-fix commit that contains this report. Pushed to
+`origin/main`; tag `phase-9-done`.
 
 ### 9a - Read-only source reader (RAN)
 - `src/engines/studyflash/import/reader.ts` (+ split `legacyTables.ts`) opens a copied
@@ -232,7 +233,7 @@ No push or tag yet.
   courses/topics/cards/reviews/sessions/tags/media, and preserves unmapped columns in
   `legacy_json`.
 - Fixture tests cover duplicates, missing fields, orphans, invalid dates/ratings/numbers,
-  BOM/replacement characters, unsupported media and unknown columns. `npm test` was green.
+  BOM/replacement characters, unsupported media, unknown columns and the anomaly cap.
 - Real source inspected **read-only from a copy** at
   `C:\Users\tobil\Desktop\Projects\StudyFlash\server\studyflash.db` plus its `-wal`/`-shm`.
   Counts: 2 years, 2 semesters, 2 courses, 2 topics, 0 cards, 0 reviews, 0 sessions. Source
@@ -254,12 +255,13 @@ No push or tag yet.
 ### 9c - Dry-run, backup, one transaction, verification, idempotence (RAN)
 - Main copies the chosen `.db` + sidecars to the OS temp directory, hashes the original
   before/after, and returns a token-bound dry-run report (counts, anomalies, duplicates,
-  unknown columns, sample ids). Confirm re-checks the original hash and the reviewed copy
-  fingerprint, writes a `VACUUM INTO` backup under `<userData>/storage/backups/`, imports in
-  one transaction and verifies counts, sample cards, review totals and the source hash.
+  unknown columns, sample ids). Confirm re-checks the original hash, the copied database
+  hash and the read fingerprint, writes a `VACUUM INTO` backup under
+  `<userData>/storage/backups/`, imports in one transaction and verifies counts, sample
+  cards (including scheduling fields and `legacyJson`), review totals and the source hash.
 - Deterministic `sf-*` ids make a second import insert zero rows; the test asserts the
   second run reports 9 skipped rows and leaves 2 cards / 2 reviews / 1 session.
-- Tests: `store.test.ts` (3), `importManager.test.ts` (4), `flashcardsIpc.test.ts` (5).
+- Tests: `store.test.ts` (3), `importManager.test.ts` (7), `flashcardsIpc.test.ts` (7).
 
 ### 9d - Real service + exports + dropped code (RAN)
 - Electron now selects `RealFlashcardsService` over typed IPC; browser preview/tests keep
@@ -267,23 +269,173 @@ No push or tag yet.
   against both and exercises the real import end-to-end.
 - Migration v4 adds `flashcards_nodes`, `flashcards_cards`, `flashcards_reviews`,
   `flashcards_settings` and `flashcards_legacy_sessions`; save/import are single transactions.
-- CSV and Anki TSV exports are unchanged and still available in the library pane.
+- CSV and Anki TSV exports are unchanged and still available in the library pane. The original
+  path did not support `.apkg`, so none was added.
 - The simulated `studyflash` supervisor entry was removed from `SUPERVISED_SERVICE_IDS`;
   `scripts/service-worker.mjs` now backs only the remaining console/storage placeholders.
 - Dropped PWA service worker, IndexedDB snapshot cache, pending-review queue and offline
   sync are recorded in `docs/audit/studyflash-DROPPED.md`.
 
 ### 9e - 10k-card review start (MEASURED)
-- `flashcards.perf.test.ts`: 30 runs on 10,000 cards. All-due: median 0.12 ms, p95 0.36 ms,
-  max 1.98 ms. Only-10-due (full scan): median 1.09 ms, p95 3.07 ms, max 3.91 ms. Budget
-  500 ms. Method and numbers in `docs/audit/studyflash-PERF.md`.
+- `flashcards.perf.test.ts`: 30 runs on 10,000 cards. All-due: median 0.10 ms, p95 0.21 ms,
+  max 2.05 ms. Only-10-due (full scan): median 1.05 ms, p95 1.76 ms, max 7.79 ms. Budget
+  500 ms. Method and all runs are in `docs/audit/studyflash-PERF.md`.
 
-### Gates at this point (RAN)
-- `npm run lint`: 0 errors, boundaries passed.
-- `npm test`: 80 files / 358 tests passed.
+---
+
+## Phase 9 audit (Steps 1-7 + P9)
+
+### Step 1 - Inventory
+- 52 files changed in Phase 9: 44 committed files (+3740/-27) plus 17 audit-fix files
+  (+500/-21), with 9 files in both sets. The audit fixes are the working-tree changes in the
+  final commit.
+- Five largest files: `scripts/verify-packaged-render.mjs` 1173 lines (test harness, not
+  shipped), `src/main/main.ts` 452, `src/modules/flashcards/flashcardsStore.ts` 360,
+  `src/engines/studyflash/import/reader.ts` 354, `src/modules/flashcards/FlashcardsReviewStage.tsx`
+  337.
+- Split candidates: the verifier is a script and is exempt from the `.ts/.tsx` guideline;
+  `main.ts` is 452 lines (418 before Phase 9) and is recorded as debt, not fixed in the audit.
+
+### Step 2 - Acceptance list (verbatim from the Phase 9 prompt)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Card counts and review-history totals match the source (show numbers). | ✅ | Real source: 2 years / 2 semesters / 2 courses / 2 topics / 0 cards / 0 reviews / 0 sessions. Packaged fixture: 1/1/1/1 + 3 cards / 3 reviews / 1 session; dry-run and result tables both showed 3 cards / 3 reviews; after one rating the stored review total was 4. |
+| Import is non-destructive and idempotent; original DB hash unchanged before/after. | ✅ | Real db/wal/shm hashes `5C9DEC18...` / `2DBA0521...` / `4FAB4A29...` unchanged before/after the copy. Packaged fixture SHA-256 `36013b59...` unchanged. Second import: 0 inserted, 9 skipped, table counts unchanged. |
+| Parity test results documented; zero silent divergences. | ✅ | 320 inputs, 59 matches, 261 divergences, 0 unclassified; every cause counted in `docs/audit/studyflash-SM2-PARITY.md`. |
+| SM-2 exists in exactly one place (grep evidence). | ✅ | `git grep` finds the runtime definitions (`reviewCardSM2`, `previewNextIntervals`, `isCardLeech`) only in `src/engines/studyflash/sm2.ts`; all imports point there. |
+| Large deck (10k cards) review starts < 500 ms (state measurement). | ✅ | 30 runs, final max 2.05 ms all-due and 7.79 ms with only 10 due; method in `docs/audit/studyflash-PERF.md`. |
+
+### Step 3 - Universal gates
+
+| Gate | Status | Evidence |
+|---|---|---|
+| Clean install | ✅ | Clean `npm ci` after removing `node_modules`: 623 packages. 13 vulnerabilities (11 moderate, 1 high, 1 critical) and 4 blocked install scripts (`@google/genai`, `electron-winstaller`, `esbuild`, `protobufjs`) recorded as debt. |
+| `tsc --noEmit` / `eslint` / import boundary | ✅ | `npm run lint` exit 0: 0 TypeScript errors, 0 ESLint errors, `check-boundaries.mjs` passed. A temporary forbidden app -> `@/shell/chrome/*` import failed the boundary check, then was removed. |
+| Unit tests | ✅ | `npm test`: 81 files / 366 tests passed, 0 failed, 0 skipped. Coverage tooling is not configured, so `logic/` coverage is NOT RUN. |
+| Hardcoded values scan | ✅ | `git grep` for hex/rgb/hsl/font-family/z-index in the phase files: zero hits. `ms`: one hit in a test title. `px`: 9 pre-existing fixed-dimension hits (search min-width, card stage min-height, flip button min-width, 44px hit target, heatmap cells, progress radius); no new colors, fonts, z-index or animation durations. |
+| Forbidden APIs in UI | ✅ | Hits: `reader.ts` `Date.now()` (legacy date fallback), `sm2.ts` `Math.random` (optional fuzz, default off), `flashcardsStore.ts` `Math.random`/`Date.now` (local id generation), `reviewTransitions.ts` `Math.random` (review id). No `localStorage`, `fetch`, `setInterval` or `XMLHttpRequest` in the phase UI. |
+| Vendored components | ✅ | `git diff phase-8h-done..HEAD -- src/vendor` is empty; 3 `<GlassFolder>` mounts (< 4); one WebGL2 canvas (Splash, released after reveal); `GlassReveal21st loop={false}`; `cn` exists; TypeScript 5.8.3. |
+| Runtime errors | ✅ | Packaged verifier `PACKAGED RENDER OK`: `failedResources: []`, `exceptions: []`, `consoleErrors: []`. |
+| All 3 themes on the phase screen | ✅ | Packaged run cycled cream/graphite/midnight (distinct body backgrounds) and probed the open Flashcards window: surfaces `rgb(251,248,242)`, `rgb(23,23,26)`, `rgb(16,27,51)`; theme restored to cream; no errors. |
+| Animation Full/Reduced/Off | ✅ (justified) | `effectiveAnimationLevel` and `getMotionTransition` drive the shared motion path; no new non-compositor animation was added in Phase 9. Pre-existing `transition-colors` on hover/rating controls and `transition-all` on the static review progress fill are color/height transitions, not introduced by this phase. |
+| Empty/loading/error/populated states | ⚠️ partial | Populated verified in the packaged app. Empty/loading/error/fail-save are covered by the mock fault modes and store/service tests; the real Electron service has no fault-injection UI, so those states were not opened in the packaged app. |
+| Minimize/suspend | ✅ (justified) | No `setInterval`, `setTimeout` or `requestAnimationFrame` in `src/modules/flashcards` or `src/engines/studyflash`; review timing is timestamp-driven and the import runs in main. No polling/subscription is owned by the phase UI. |
+| Keyboard-only path | ✅ | Packaged run focused the Confirm button and pressed Enter (`confirmViaKeyboard: true`, fallback click false); card stage focused, Space flipped, `3` rated and progress advanced to `1 / 3`. Modal uses the shared focus-trapped dialog. |
+| Docs match code | ✅ | Spot-checked and corrected: `docs/MOCK_DATA.md` (14-day seed), `docs/MODULE_CONTRACT.md` (import methods + mock behaviour), `docs/SERVICE_SWAP_GUIDE.md` (real replacement and `storage`/`fs.read`), `docs/IPC.md` (five channels), `docs/audit/studyflash-PERF.md` (final numbers), `docs/DECISIONS.md` (SM-2 decision and debt). |
+
+### Step 4 - Hallucination & fakery hunt
+- **Invented things:** every phase import resolves under `tsc`/Vite; `node:sqlite` is a Node 24
+  builtin; the five flashcards IPC channels are declared in `src/contract/flashcardsImport.ts`
+  and covered by the schema/permission test. No dangling channel, service method or manifest
+  field was found.
+- **Fake functionality:** simulation is confined to `*.mock.ts`; the browser preview uses
+  `MockFlashcardsService`, Electron uses `RealFlashcardsService`. `scripts/service-worker.mjs`
+  still simulates only the remaining console/storage placeholders and no longer mentions
+  StudyFlash. No TODO/FIXME/lorem in the shipped phase path; `placeholder=` hits are input
+  hints. The only test hook is `SOREN_E2E_STUDYFLASH`, read in main and absent from normal use.
+- **Silent failure:** the phase `catch {}` hits are deliberate fallbacks: unserializable legacy
+  extras, non-JSON legacy tags, corrupt tag JSON -> `[]`, rollback failure while preserving the
+  original error, and download -> clipboard fallback. No `as any` or `@ts-ignore` in the phase.
+- **Race & edge probes:** rapid double confirm -> rejected by the second-confirm test; source
+  changed after dry run -> rejected; reviewed copy tampered -> rejected; report older than
+  30 minutes -> rejected; 10k cards -> measured; duplicate ids -> reader dedupe; BOM,
+  replacement characters, invalid dates/ratings/numbers -> reader fixtures. NOT RUN: closing
+  the Flashcards window mid-import, 400px/ultra-wide review resize, storage full, very large
+  pasted card text, duplicate deck names, RTL/long-word UI. These are listed in `DECISIONS.md`.
+- **Security:** five IPC channels, all Zod-validated: `flashcards:load` (`storage`),
+  `flashcards:save` (`storage`), `flashcards:import:pick` (`fs.read`),
+  `flashcards:import:confirm` (`fs.read`, `storage`), `flashcards:import:cancel` (`fs.read`).
+  Wrong token types, a 129-character token and an undeclared channel are rejected by tests.
+  The renderer cannot supply a filesystem path: pick uses a main-process dialog (or the E2E
+  hook), and confirm accepts only the opaque token. There is no shell execution in the
+  flashcards path, and no secret-bearing field is logged or returned over IPC.
+
+### Step 5 - P9 deep checks
+- **Source hash before/after:** real db/wal/shm unchanged (hashes above); packaged fixture
+  `36013b59...` unchanged after dry-run, confirm, import, review and quit.
+- **Counts and review totals:** real source 2 years / 2 semesters / 2 courses / 2 topics /
+  0 cards / 0 reviews / 0 sessions; packaged fixture 1/1/1/1 + 3 cards / 3 reviews / 1 session;
+  stored after one rating: 4 nodes / 3 cards / 4 reviews / 1 session.
+- **Idempotent re-import:** `importManager.test.ts` imports the same reviewed source twice:
+  second result 0 inserted / 9 skipped, counts unchanged.
+- **SM-2 parity:** 320 generated inputs, 59 matches, 261 divergences, 0 unclassified; rating
+  0: 80/80, rating 1: 78/80, rating 2: 27/80, rating 3: 76/80. All causes and the three policy
+  options are in `docs/audit/studyflash-SM2-PARITY.md`.
+- **Single SM-2 implementation:** `git grep` finds the runtime definitions only in
+  `src/engines/studyflash/sm2.ts`; the legacy copy exists only under `test/fixtures/` for
+  parity.
+- **10k-card start:** final run 0.10/0.21/2.05 ms (all due) and 1.05/1.76/7.79 ms (10 due),
+  median/p95/max over 30 runs, far below 500 ms.
+
+### Step 6 - Fix pass (defects only)
+1. **Anomaly cap off-by-one (minor, fixed):** 500 real anomalies plus the overflow marker
+   exceeded the 500-entry schema cap. Reserved the last slot and changed the message to
+   "omitted after 499 entries"; added a 510-row fixture test.
+2. **Copy hash was not bound to Confirm (major, fixed):** Confirm re-read the copy but did not
+   re-hash it. Added `copyHash` to the pending record, compared it before the re-read, and
+   added a test that tampers with the copied DB after the report.
+3. **Sample verification missed scheduling fields (major, fixed):** `sameCard` compared front,
+   back, tags and images but not lapses, learning step, suspension or timestamps/`legacyJson`.
+   Extended the comparison.
+4. **Source hashing loaded the whole database (minor, fixed):** replaced `readFileSync` with a
+   1 MiB streaming hash so a large StudyFlash DB does not spike memory.
+5. **Unbounded import token (minor, fixed):** `confirm`/`cancel` now accept `1..128` characters;
+   tests cover a number, an array and a 129-character token.
+6. **Manifest did not declare `fs.read` (minor, fixed):** added it to `flashcardsManifest` and
+   added a test that every permission required by a flashcards channel is declared.
+7. **Import success was replaced by the loading skeleton (minor, fixed):** the modal now calls
+   `load(true, true)`; store tests cover silent and normal reloads.
+8. **Docs drift (minor, fixed):** `MOCK_DATA.md` 7 -> 14 days; `MODULE_CONTRACT.md` import
+   methods and mock behaviour; `SERVICE_SWAP_GUIDE.md` real replacement/permissions;
+   `IPC.md` channel table; `PERF.md` final numbers.
+9. **Packaged verifier reliability (minor, fixed):** wait for the React root instead of a fixed
+   4 s sleep; removed the mis-scoped `importDialogText` diagnostic; added the Flashcards
+   three-theme probe.
+
+### Step 7 - Report
+
+1. **Verdict:** `PASS WITH NOTED RISKS` (no blockers; SM-2 policy, packaging workaround,
+   dependency audit, a few unrun edge probes and the 452-line `main.ts` remain).
+2. **Scorecard:** the Step 2 and Step 3 tables above are the scorecard; every acceptance item
+   is ✅ and every universal gate is ✅ or justified, with the four-state gate marked ⚠️ partial.
+3. **Defects found:** no blockers; two major (copy-hash binding, incomplete sample comparison)
+   and seven minor defects, all fixed in the audit-fix commit and re-tested.
+4. **NOT RUN:** real StudyFlash import with actual cards (the source has 0 cards; the packaged
+   run used a 3-card fixture). Manual steps: open Flashcards -> Library -> Import StudyFlash,
+   choose the real DB, check the dry-run counts, Confirm, confirm "Import verified", start a
+   review. Pass = source counts match, source hashes unchanged, no console errors. Also NOT RUN:
+   macOS/Linux packaged runs, close-window-mid-import, resize extremes, storage-full, huge
+   paste, duplicate deck names, RTL/long-word UI, `npm run format:check` (159 pre-existing
+   unformatted files), and coverage (no tooling).
+5. **Faked/mocked inventory:** `MockFlashcardsService` for browser preview/tests only; Electron
+   uses the real IPC service. `scripts/service-worker.mjs` still simulates console/storage
+   placeholders. `SOREN_E2E_STUDYFLASH` is a test-only picker hook in main. The legacy SM-2
+   fixture is a verbatim test copy, not runtime. The packaged import fixture is synthetic and
+   never committed. Nothing else in the phase path returns constant data.
+6. **Debt & deferred:** appended to `docs/DECISIONS.md` under "Debt / deferred (Phase 9 audit)":
+   SM-2 policy decision, `main.ts` split, packaging EBUSY workaround, dependency audit, format
+   drift, unrun edge probes, and the lack of a legacy-session UI.
+7. **Ready for next phase?** Yes. The most likely break is an SM-2 expectation mismatch: Tobi's
+   StudyFlash reviews use different Again/Hard/Easy rules, so imported cards will schedule
+   differently until the policy decision is made.
+8. **Study guide:** read `src/main/flashcards/importManager.ts` (copy/hash/backup/transaction),
+   `src/engines/studyflash/sm2.ts` (the one scheduler) and
+   `docs/audit/studyflash-SM2-PARITY.md` (divergences/options). After reading, be able to
+   answer: why Confirm re-hashes both the original and the copied database; which SM-2
+   behaviours differ from StudyFlash and which policy Soren uses today; and how `sf-*` ids make
+   a second import idempotent.
+
+### Final gates and packaged evidence (RAN)
+- `npm run lint`: exit 0 (tsc, ESLint, boundary check).
+- `npm test`: 81 files / 366 tests passed.
 - `npm run test:perf`: 5 files / 5 tests passed.
-
-### Not yet done
-- Full Phase 9 audit (Steps 1-7 + P9), clean `npm ci`, rebuild/reinstall installer,
-  packaged Flashcards import dry-run + one review, zero-console-error capture, child-kill
-  proof, push and `phase-9-done` tag. 9c/9d currently have no packaged evidence.
+- Clean `npm ci`: 623 packages; warnings recorded above.
+- Installer: `release\Soren Setup 1.0.0.exe` installed silently (exit 0) to
+  `C:\Users\tobil\AppData\Local\Temp\opencode\soren-audit8-final\Soren.exe`; SHA-256
+  `A7588A378F13BE31180A7BBA1557519A32AD406203A31D8787A898CCF9420A5D`, identical to
+  `release\win-unpacked\Soren.exe`.
+- `SOREN_PACKAGED_EXE=... npm run verify:packaged`: `PACKAGED RENDER OK`; Flashcards import
+  dry-run 3 cards / 3 reviews / 1 session, keyboard Confirm, "Import verified", review advanced
+  to `1 / 3`, fixture hash unchanged, one backup, zero failed resources/exceptions/console
+  errors, and the child dev-server PID/port were gone after quit.
