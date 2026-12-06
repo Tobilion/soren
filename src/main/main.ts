@@ -64,6 +64,7 @@ import {
 } from './flashcards/importManager';
 import { registerFlashcardsIpcHandlers } from './flashcards/flashcardsIpc';
 import { registerSecretsIpcHandlers } from './power/secretsIpc';
+import { registerPortsIpcHandlers } from './power/portsIpc';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
 // same in dev and prod (Phase 6a).
@@ -189,6 +190,9 @@ app.whenReady().then(async () => {
     registry: consoleRegistry,
     baselineDir: resolveAppDataPath('power/secrets').resolved,
   });
+
+  // Phase 10c: port listing and guarded process termination.
+  registerPortsIpcHandlers();
 
   // 7c: main persists outages/tests from the engine's tick stream; the engine
   // utility process persists individual samples to the same SQLite file.

@@ -26,6 +26,8 @@ import { notesManifest } from './notes/manifest';
 import { useNotesStore } from './notes/notesStore';
 import { NotesWidget } from './notes/Widget';
 import { NotesWindow } from './notes/Window';
+import { portsManifest } from './ports/manifest';
+import { PortsWindow } from './ports/Window';
 import { remindersManifest } from './reminders/manifest';
 import { useRemindersStore } from './reminders/remindersStore';
 import { RemindersWidget, RemindersWindow } from './reminders/Window';
@@ -208,6 +210,21 @@ export function registerAllApps(): void {
         },
       ],
       lifecycle: createNoopLifecycle('secrets'),
+    },
+    {
+      id: 'ports',
+      manifest: portsManifest,
+      Window: PortsWindow,
+      commands: [
+        {
+          id: 'ports.open',
+          title: 'Open Port Manager',
+          subtitle: 'See listening ports and stop the owning process',
+          keywords: ['ports', 'netstat', 'pid', 'process', 'kill'],
+          run: () => eventBus.emit('window.open', { appId: 'ports' }),
+        },
+      ],
+      lifecycle: createNoopLifecycle('ports'),
     },
     {
       id: 'settings',
