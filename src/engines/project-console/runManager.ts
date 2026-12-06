@@ -13,7 +13,11 @@ export interface ConsoleRunManagerOptions {
 }
 
 export interface ConsoleRunManager {
-  start(cwd: string, command: string): { ok: true; runId: string } | { ok: false; message: string };
+  start(
+    cwd: string,
+    command: string,
+    options?: { timeoutMs?: number },
+  ): { ok: true; runId: string } | { ok: false; message: string };
   cancel(runId: string): boolean;
   stopAll(): void;
   activeCount(): number;
@@ -25,7 +29,7 @@ export function createConsoleRunManager(options: ConsoleRunManagerOptions): Cons
   const cancelled = new Set<string>();
 
   return {
-    start(cwd, command) {
+    start(cwd, command, startOptions) {
       const runId = randomUUID();
       const buffers: Record<'stdout' | 'stderr', string> = { stdout: '', stderr: '' };
 
@@ -55,6 +59,7 @@ export function createConsoleRunManager(options: ConsoleRunManagerOptions): Cons
       try {
         handle = execute(command, {
           cwd,
+          timeoutMs: startOptions?.timeoutMs,
           onOutput: (text, stream) => {
             buffers[stream] += text;
             flush(stream, false);

@@ -66,6 +66,7 @@ import { registerFlashcardsIpcHandlers } from './flashcards/flashcardsIpc';
 import { registerSecretsIpcHandlers } from './power/secretsIpc';
 import { registerPortsIpcHandlers } from './power/portsIpc';
 import { registerLogsIpcHandlers } from './power/logsIpc';
+import { registerLauncherIpcHandlers } from './power/launcherIpc';
 import { LOGS_EVENT } from '@/contract/powerLogs';
 
 // Stable AppUserModelId: required for Windows Action Center notifications,
@@ -200,6 +201,12 @@ app.whenReady().then(async () => {
   registerLogsIpcHandlers({
     send: (event) => sendToRenderer(LOGS_EVENT, event),
     lifecycle,
+    logger: { info: (message) => logMainEvent(message) },
+  });
+
+  // Phase 10e: read-only git metadata and editor opening for registered projects.
+  registerLauncherIpcHandlers({
+    registry: consoleRegistry,
     logger: { info: (message) => logMainEvent(message) },
   });
 

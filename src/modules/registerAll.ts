@@ -22,6 +22,8 @@ import { FocusWindow } from './focus/Window';
 import { logsManifest } from './logs/manifest';
 import { setLogsSuspended } from './logs/logsRuntime';
 import { LogsWindow } from './logs/Window';
+import { launcherManifest } from './launcher/manifest';
+import { LauncherWindow } from './launcher/Window';
 import { networkManifest } from './network/manifest';
 import { resumeNetworkModule, suspendNetworkModule } from './network/networkRuntime';
 import { NetworkWidget, NetworkWindow } from './network/Window';
@@ -233,6 +235,21 @@ export function registerAllApps(): void {
         onResume: () => setLogsSuspended(false),
         onDispose: () => setLogsSuspended(true),
       },
+    },
+    {
+      id: 'launcher',
+      manifest: launcherManifest,
+      Window: LauncherWindow,
+      commands: [
+        {
+          id: 'launcher.open',
+          title: 'Open Project Launcher',
+          subtitle: 'Git state, editor, and dev server for registered projects',
+          keywords: ['launcher', 'projects', 'git', 'dev server', 'editor'],
+          run: () => eventBus.emit('window.open', { appId: 'launcher' }),
+        },
+      ],
+      lifecycle: createNoopLifecycle('launcher'),
     },
     {
       id: 'ports',

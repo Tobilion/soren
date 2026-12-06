@@ -124,6 +124,8 @@ declareChannel(
     project: z.string().min(1),
     command: z.string().min(1),
     cwd: z.string().min(1).optional(),
+    /** Optional run budget; dev servers started by the launcher set a long one. */
+    timeoutMs: z.number().int().min(1000).max(24 * 60 * 60 * 1000).optional(),
   }),
   {
     response: z.union([

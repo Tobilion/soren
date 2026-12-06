@@ -108,7 +108,12 @@ export function registerConsoleIpcHandlers(options: ConsoleIpcOptions): ConsoleI
         };
       },
       [CONSOLE_RUN]: (input) => {
-        const value = input as { project: string; command: string; cwd?: string };
+        const value = input as {
+          project: string;
+          command: string;
+          cwd?: string;
+          timeoutMs?: number;
+        };
         const project = options.registry.find(value.project);
         if (!project) return { ok: false as const, message: 'Project is not registered.' };
         // Re-check npm's package.json requirement in main so a renderer bug
@@ -130,7 +135,9 @@ export function registerConsoleIpcHandlers(options: ConsoleIpcOptions): ConsoleI
             };
           }
         }
-        const started = runManager.start(preflight.cwd, value.command);
+        const started = runManager.start(preflight.cwd, value.command, {
+          timeoutMs: value.timeoutMs,
+        });
         if (!started.ok) return { ok: false as const, message: started.message };
         return { ok: true as const, runId: started.runId };
       },
