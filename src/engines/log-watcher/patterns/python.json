@@ -6,7 +6,13 @@
     "regex": "^Traceback \\(most recent call last\\):",
     "flags": "",
     "explanation": "An unhandled Python exception produced a traceback.",
-    "sample": "Traceback (most recent call last):"
+    "likelyCauses": [
+      "An exception escaped the Python program.",
+      "A library raised on invalid input."
+    ],
+    "suggestedNextStep": "Read the last frame of the traceback and handle or fix the failing call.",
+    "sample": "Traceback (most recent call last):",
+    "confidence": 0.9
   },
   {
     "id": "python-module-not-found",
@@ -15,7 +21,13 @@
     "regex": "ModuleNotFoundError: No module named '([^']+)'",
     "flags": "",
     "explanation": "The interpreter could not import a module that is not installed.",
-    "sample": "ModuleNotFoundError: No module named 'requests'"
+    "likelyCauses": [
+      "The package is not installed in the active environment.",
+      "The virtual environment is not activated."
+    ],
+    "suggestedNextStep": "Activate the project environment and install the missing package with pip.",
+    "sample": "ModuleNotFoundError: No module named 'requests'",
+    "confidence": 0.9
   },
   {
     "id": "python-import-error",
@@ -24,7 +36,13 @@
     "regex": "ImportError: (.+)",
     "flags": "",
     "explanation": "An import exists but could not be loaded.",
-    "sample": "ImportError: cannot import name 'escape' from 'jinja2'"
+    "likelyCauses": [
+      "A module exists but failed while importing.",
+      "A compiled extension is missing or broken."
+    ],
+    "suggestedNextStep": "Read the chained exception and reinstall the failing package or rebuild the extension.",
+    "sample": "ImportError: cannot import name 'escape' from 'jinja2'",
+    "confidence": 0.9
   },
   {
     "id": "python-syntax-error",
@@ -33,7 +51,13 @@
     "regex": "SyntaxError: (.+)",
     "flags": "",
     "explanation": "The Python source could not be parsed.",
-    "sample": "SyntaxError: invalid syntax"
+    "likelyCauses": [
+      "The source has invalid syntax for this Python version.",
+      "An incomplete edit left a block unterminated."
+    ],
+    "suggestedNextStep": "Open the reported file and line and fix the syntax before rerunning.",
+    "sample": "SyntaxError: invalid syntax",
+    "confidence": 0.9
   },
   {
     "id": "python-django-error",
@@ -42,7 +66,13 @@
     "regex": "django\\.core\\.exceptions\\.(\\w+): (.+)",
     "flags": "",
     "explanation": "Django raised a framework-level exception.",
-    "sample": "django.core.exceptions.ImproperlyConfigured: settings.DATABASES is improperly configured"
+    "likelyCauses": [
+      "A Django view, model or setting raised.",
+      "The database migrations or configuration are out of date."
+    ],
+    "suggestedNextStep": "Read the Django exception and check migrations and settings for the failing component.",
+    "sample": "django.core.exceptions.ImproperlyConfigured: settings.DATABASES is improperly configured",
+    "confidence": 0.9
   },
   {
     "id": "python-pip-conflict",
@@ -51,7 +81,13 @@
     "regex": "ERROR: pip's dependency resolver does not currently take into account",
     "flags": "",
     "explanation": "Installed packages disagree about a shared dependency version.",
-    "sample": "ERROR: pip's dependency resolver does not currently take into account all the packages that are installed."
+    "likelyCauses": [
+      "Two packages require incompatible versions.",
+      "The environment contains a stale dependency."
+    ],
+    "suggestedNextStep": "Review pip dependency report, pin compatible versions and rebuild the environment.",
+    "sample": "ERROR: pip's dependency resolver does not currently take into account all the packages that are installed.",
+    "confidence": 0.9
   },
   {
     "id": "python-unicode",
@@ -60,7 +96,13 @@
     "regex": "UnicodeDecodeError: (.+)",
     "flags": "",
     "explanation": "A byte sequence did not match the expected text encoding.",
-    "sample": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0"
+    "likelyCauses": [
+      "The file is not encoded as the codec expects.",
+      "A byte stream contains an invalid sequence."
+    ],
+    "suggestedNextStep": "Detect the real encoding and decode with errors=\"replace\" only for display.",
+    "sample": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0",
+    "confidence": 0.9
   },
   {
     "id": "python-permission",
@@ -69,6 +111,12 @@
     "regex": "PermissionError: \\[Errno 13\\]",
     "flags": "",
     "explanation": "The interpreter lacks permission for the requested file operation.",
-    "sample": "PermissionError: [Errno 13] Permission denied: '/var/log/app.log'"
+    "likelyCauses": [
+      "The process cannot access the file or directory.",
+      "The path is owned by another user or service."
+    ],
+    "suggestedNextStep": "Fix ownership or permissions and close any process holding the path.",
+    "sample": "PermissionError: [Errno 13] Permission denied: '/var/log/app.log'",
+    "confidence": 0.9
   }
 ]

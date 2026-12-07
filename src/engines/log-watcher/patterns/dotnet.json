@@ -6,7 +6,13 @@
     "regex": "Unhandled exception\\. (.+)",
     "flags": "",
     "explanation": "A .NET exception escaped the application boundary.",
-    "sample": "Unhandled exception. System.InvalidOperationException: Sequence contains no elements"
+    "likelyCauses": [
+      "An exception escaped the application entry point.",
+      "A background task faulted without a handler."
+    ],
+    "suggestedNextStep": "Read the first stack frame in the exception and add handling or a guard at that boundary.",
+    "sample": "Unhandled exception. System.InvalidOperationException: Sequence contains no elements",
+    "confidence": 0.9
   },
   {
     "id": "dotnet-nu1101",
@@ -15,7 +21,13 @@
     "regex": "NU1101: Unable to find package (.+)",
     "flags": "",
     "explanation": "NuGet could not resolve a package reference.",
-    "sample": "error NU1101: Unable to find package Newtonsoft.Json.Bson"
+    "likelyCauses": [
+      "The package is not restored or the NuGet source is unreachable.",
+      "The project references a version that is not in the feed."
+    ],
+    "suggestedNextStep": "Run dotnet restore, check the NuGet source and the requested package version.",
+    "sample": "error NU1101: Unable to find package Newtonsoft.Json.Bson",
+    "confidence": 0.9
   },
   {
     "id": "dotnet-cs",
@@ -24,7 +36,13 @@
     "regex": "error CS\\d{4}: (.+)",
     "flags": "",
     "explanation": "The C# compiler rejected the source.",
-    "sample": "Program.cs(14,9): error CS0103: The name 'builder' does not exist in the current context"
+    "likelyCauses": [
+      "The C# source does not compile against the current types.",
+      "A reference or using directive is missing."
+    ],
+    "suggestedNextStep": "Open the file and line in the CS error and fix the type or the missing reference.",
+    "sample": "Program.cs(14,9): error CS0103: The name 'builder' does not exist in the current context",
+    "confidence": 0.9
   },
   {
     "id": "dotnet-msb",
@@ -33,7 +51,13 @@
     "regex": "error MSB\\d{4}: (.+)",
     "flags": "",
     "explanation": "MSBuild failed while evaluating or running a target.",
-    "sample": "error MSB3021: Unable to copy file because it is being used by another process."
+    "likelyCauses": [
+      "An MSBuild target or task failed.",
+      "A referenced project or SDK is missing."
+    ],
+    "suggestedNextStep": "Read the first MSB error, restore the solution and check the installed SDK version.",
+    "sample": "error MSB3021: Unable to copy file because it is being used by another process.",
+    "confidence": 0.9
   },
   {
     "id": "dotnet-kestrel",
@@ -42,7 +66,13 @@
     "regex": "Failed to bind to address (.+)",
     "flags": "",
     "explanation": "The ASP.NET Core server could not bind its listen address.",
-    "sample": "Failed to bind to address http://127.0.0.1:5000: address already in use."
+    "likelyCauses": [
+      "Another process owns the configured port.",
+      "The bind address or certificate is invalid."
+    ],
+    "suggestedNextStep": "Free the port or change the URL in launchSettings or appsettings, then restart Kestrel.",
+    "sample": "Failed to bind to address http://127.0.0.1:5000: address already in use.",
+    "confidence": 0.9
   },
   {
     "id": "dotnet-null-ref",
@@ -51,7 +81,13 @@
     "regex": "System\\.NullReferenceException",
     "flags": "",
     "explanation": "Code dereferenced an object that was null.",
-    "sample": "System.NullReferenceException: Object reference not set to an instance of an object."
+    "likelyCauses": [
+      "Code dereferenced an object that was never assigned.",
+      "A dependency returned null where a value was expected."
+    ],
+    "suggestedNextStep": "Use the stack trace to find the dereference and add a null check or a required value.",
+    "sample": "System.NullReferenceException: Object reference not set to an instance of an object.",
+    "confidence": 0.9
   },
   {
     "id": "dotnet-sql",
@@ -60,7 +96,13 @@
     "regex": "System\\.Data\\.SqlClient\\.SqlException",
     "flags": "",
     "explanation": "A SQL Server operation failed.",
-    "sample": "System.Data.SqlClient.SqlException: A network-related or instance-specific error occurred."
+    "likelyCauses": [
+      "A query or connection failed against SQL Server.",
+      "The connection string or database permissions are wrong."
+    ],
+    "suggestedNextStep": "Check the SQL exception number and connection string, then retry against the correct database.",
+    "sample": "System.Data.SqlClient.SqlException: A network-related or instance-specific error occurred.",
+    "confidence": 0.9
   },
   {
     "id": "dotnet-json",
@@ -69,6 +111,12 @@
     "regex": "System\\.Text\\.Json\\.JsonException",
     "flags": "",
     "explanation": "The payload did not match the expected JSON shape.",
-    "sample": "System.Text.Json.JsonException: The JSON value could not be converted to System.Int32."
+    "likelyCauses": [
+      "The payload does not match the target type.",
+      "A required property is missing or has the wrong casing."
+    ],
+    "suggestedNextStep": "Log the JSON path from the exception and align the model or serializer options.",
+    "sample": "System.Text.Json.JsonException: The JSON value could not be converted to System.Int32.",
+    "confidence": 0.9
   }
 ]

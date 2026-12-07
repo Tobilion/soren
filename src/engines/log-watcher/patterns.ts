@@ -19,7 +19,10 @@ const PatternSchema = z.object({
   regex: z.string().min(1),
   flags: z.string(),
   explanation: z.string().min(1),
+  likelyCauses: z.array(z.string().min(1)).min(1).max(4),
+  suggestedNextStep: z.string().min(1),
   sample: z.string().min(1),
+  confidence: z.number().min(0).max(1),
 });
 
 const PatternFileSchema = z.array(PatternSchema);
@@ -31,7 +34,10 @@ export interface LogPattern {
   source: string;
   flags: string;
   explanation: string;
+  likelyCauses: string[];
+  suggestedNextStep: string;
   sample: string;
+  confidence: number;
   regex: RegExp;
 }
 

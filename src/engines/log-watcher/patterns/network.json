@@ -6,7 +6,13 @@
     "regex": "ECONNREFUSED",
     "flags": "",
     "explanation": "Nothing is listening at the target address and port.",
-    "sample": "Error: connect ECONNREFUSED 127.0.0.1:5432"
+    "likelyCauses": [
+      "Nothing is listening on the host and port.",
+      "The server crashed or bound only to localhost."
+    ],
+    "suggestedNextStep": "Confirm the server is running and that the client uses the same host and port.",
+    "sample": "Error: connect ECONNREFUSED 127.0.0.1:5432",
+    "confidence": 0.8
   },
   {
     "id": "net-timeout",
@@ -15,7 +21,13 @@
     "regex": "ETIMEDOUT",
     "flags": "",
     "explanation": "The remote endpoint did not answer before the deadline.",
-    "sample": "Error: connect ETIMEDOUT 10.0.0.4:443"
+    "likelyCauses": [
+      "The remote host did not answer in time.",
+      "A firewall or proxy is dropping the connection."
+    ],
+    "suggestedNextStep": "Check reachability with ping or curl and raise the timeout only if the host is known slow.",
+    "sample": "Error: connect ETIMEDOUT 10.0.0.4:443",
+    "confidence": 0.8
   },
   {
     "id": "net-dns",
@@ -24,7 +36,13 @@
     "regex": "(?:ENOTFOUND|EAI_AGAIN)",
     "flags": "",
     "explanation": "The hostname could not be resolved by DNS.",
-    "sample": "Error: getaddrinfo ENOTFOUND api.internal.example"
+    "likelyCauses": [
+      "The hostname does not resolve.",
+      "DNS or the hosts file points to the wrong address."
+    ],
+    "suggestedNextStep": "Resolve the name manually and fix DNS or the hosts entry before retrying.",
+    "sample": "Error: getaddrinfo ENOTFOUND api.internal.example",
+    "confidence": 0.8
   },
   {
     "id": "net-tls",
@@ -33,7 +51,13 @@
     "regex": "(?:CERT_HAS_EXPIRED|UNABLE_TO_VERIFY_LEAF_SIGNATURE|self[- ]signed certificate)",
     "flags": "i",
     "explanation": "The TLS handshake failed because the certificate is untrusted or expired.",
-    "sample": "Error: self-signed certificate in certificate chain"
+    "likelyCauses": [
+      "The certificate is expired, self-signed or for another host.",
+      "The local trust store lacks the issuer."
+    ],
+    "suggestedNextStep": "Inspect the certificate chain and install the correct issuer or fix the hostname.",
+    "sample": "Error: self-signed certificate in certificate chain",
+    "confidence": 0.8
   },
   {
     "id": "net-gateway",
@@ -42,7 +66,13 @@
     "regex": "\\b50[234]\\b.*(?:Bad Gateway|Service Unavailable|Gateway Time-?out)",
     "flags": "i",
     "explanation": "A proxy or upstream service returned a 5xx gateway response.",
-    "sample": "HTTP 502 Bad Gateway"
+    "likelyCauses": [
+      "An upstream proxy or gateway returned 502, 503 or 504.",
+      "The backend behind the gateway is down."
+    ],
+    "suggestedNextStep": "Check the gateway and backend health, then retry after the upstream recovers.",
+    "sample": "HTTP 502 Bad Gateway",
+    "confidence": 0.8
   },
   {
     "id": "net-econnreset",
@@ -51,7 +81,13 @@
     "regex": "ECONNRESET",
     "flags": "",
     "explanation": "The peer closed the connection abruptly.",
-    "sample": "Error: read ECONNRESET"
+    "likelyCauses": [
+      "The peer closed the socket abruptly.",
+      "A proxy or firewall reset the connection."
+    ],
+    "suggestedNextStep": "Check the server and network path; retry and add reconnect handling if it repeats.",
+    "sample": "Error: read ECONNRESET",
+    "confidence": 0.8
   },
   {
     "id": "net-cors",
@@ -60,7 +96,13 @@
     "regex": "blocked by CORS policy",
     "flags": "i",
     "explanation": "The browser refused a cross-origin response without matching headers.",
-    "sample": "Access to fetch at 'http://localhost:3000/api' has been blocked by CORS policy"
+    "likelyCauses": [
+      "The browser origin is not allowed by the server.",
+      "The preflight response lacks the required headers."
+    ],
+    "suggestedNextStep": "Allow the origin in the server CORS configuration and include the requested methods and headers.",
+    "sample": "Access to fetch at 'http://localhost:3000/api' has been blocked by CORS policy",
+    "confidence": 0.8
   },
   {
     "id": "net-proxy",
@@ -69,6 +111,12 @@
     "regex": "(?:ProxyError|proxy connect)",
     "flags": "",
     "explanation": "The configured HTTP proxy could not be reached.",
-    "sample": "ProxyError: proxy connect ECONNREFUSED 127.0.0.1:8080"
+    "likelyCauses": [
+      "The proxy address or credentials are wrong.",
+      "The proxy is down or blocking the target."
+    ],
+    "suggestedNextStep": "Verify the proxy URL and credentials, then test the target through curl with the same proxy.",
+    "sample": "ProxyError: proxy connect ECONNREFUSED 127.0.0.1:8080",
+    "confidence": 0.8
   }
 ]

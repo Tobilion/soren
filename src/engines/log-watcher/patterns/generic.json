@@ -6,7 +6,13 @@
     "regex": "(?:out of memory|OutOfMemoryError)",
     "flags": "i",
     "explanation": "The process could not allocate more memory.",
-    "sample": "java.lang.OutOfMemoryError: Java heap space"
+    "likelyCauses": [
+      "The process exceeded its memory limit.",
+      "A leak or an oversized input drove allocation up."
+    ],
+    "suggestedNextStep": "Raise the limit only after checking heap growth and the input size.",
+    "sample": "java.lang.OutOfMemoryError: Java heap space",
+    "confidence": 0.8
   },
   {
     "id": "generic-permission-denied",
@@ -15,7 +21,13 @@
     "regex": "permission denied",
     "flags": "i",
     "explanation": "The operating system denied access to a resource.",
-    "sample": "bash: ./deploy.sh: permission denied"
+    "likelyCauses": [
+      "The current user cannot read or write the path.",
+      "A file is locked by another process."
+    ],
+    "suggestedNextStep": "Check the path permissions and close the process holding the file.",
+    "sample": "bash: ./deploy.sh: permission denied",
+    "confidence": 0.7
   },
   {
     "id": "generic-disk-full",
@@ -24,7 +36,13 @@
     "regex": "no space left on device",
     "flags": "i",
     "explanation": "The filesystem has no free space for the write.",
-    "sample": "write error: no space left on device"
+    "likelyCauses": [
+      "The volume has no free space.",
+      "A log or build output grew without rotation."
+    ],
+    "suggestedNextStep": "Free space or move the output, then enable rotation or cleanup.",
+    "sample": "write error: no space left on device",
+    "confidence": 0.9
   },
   {
     "id": "generic-port-in-use",
@@ -33,7 +51,13 @@
     "regex": "address already in use",
     "flags": "i",
     "explanation": "The requested bind address is owned by another process.",
-    "sample": "bind: address already in use"
+    "likelyCauses": [
+      "Another process is already listening on the port.",
+      "A previous run did not shut down."
+    ],
+    "suggestedNextStep": "Find the listener with the Port Manager and stop it, or choose another port.",
+    "sample": "bind: address already in use",
+    "confidence": 0.85
   },
   {
     "id": "generic-file-not-found",
@@ -42,7 +66,13 @@
     "regex": "ENOENT: no such file or directory",
     "flags": "",
     "explanation": "A required path does not exist.",
-    "sample": "Error: ENOENT: no such file or directory, open 'config/local.json'"
+    "likelyCauses": [
+      "The path is wrong or the file was moved.",
+      "A build step did not produce the expected output."
+    ],
+    "suggestedNextStep": "Verify the path and run the step that creates the file before retrying.",
+    "sample": "Error: ENOENT: no such file or directory, open 'config/local.json'",
+    "confidence": 0.9
   },
   {
     "id": "generic-segfault",
@@ -51,7 +81,13 @@
     "regex": "(?:Segmentation fault|SIGSEGV)",
     "flags": "",
     "explanation": "Native code accessed invalid memory and the process crashed.",
-    "sample": "Segmentation fault (core dumped)"
+    "likelyCauses": [
+      "A native library accessed invalid memory.",
+      "The binary or a dependency is corrupt."
+    ],
+    "suggestedNextStep": "Reproduce with the native stack trace and reinstall or rebuild the failing binary.",
+    "sample": "Segmentation fault (core dumped)",
+    "confidence": 0.9
   },
   {
     "id": "generic-stack-overflow",
@@ -60,7 +96,13 @@
     "regex": "(?:stack overflow|Maximum call stack size exceeded)",
     "flags": "i",
     "explanation": "Recursion or native stack usage exceeded the limit.",
-    "sample": "RangeError: Maximum call stack size exceeded"
+    "likelyCauses": [
+      "Unbounded recursion or a cyclic call path.",
+      "A parser hit deeply nested input."
+    ],
+    "suggestedNextStep": "Add a recursion limit or fix the cycle, then retry with the same input.",
+    "sample": "RangeError: Maximum call stack size exceeded",
+    "confidence": 0.85
   },
   {
     "id": "generic-panic",
@@ -69,7 +111,13 @@
     "regex": "panic: (.+)",
     "flags": "",
     "explanation": "The runtime entered an unrecoverable state.",
-    "sample": "panic: runtime error: invalid memory address or nil pointer dereference"
+    "likelyCauses": [
+      "The runtime hit an unrecoverable state.",
+      "A library panicked on invalid input."
+    ],
+    "suggestedNextStep": "Read the panic message and backtrace, then guard or update the failing library.",
+    "sample": "panic: runtime error: invalid memory address or nil pointer dereference",
+    "confidence": 0.8
   },
   {
     "id": "generic-fatal",
@@ -78,7 +126,13 @@
     "regex": "FATAL ERROR: (.+)",
     "flags": "",
     "explanation": "The runtime logged a fatal condition before stopping.",
-    "sample": "FATAL ERROR: Ineffective mark-compacts near heap limit"
+    "likelyCauses": [
+      "The process reported an unrecoverable error.",
+      "A startup or runtime invariant failed."
+    ],
+    "suggestedNextStep": "Search upward from the fatal line for the first concrete cause.",
+    "sample": "FATAL ERROR: Ineffective mark-compacts near heap limit",
+    "confidence": 0.6
   },
   {
     "id": "generic-warning",
@@ -87,6 +141,12 @@
     "regex": "\\bWARN(?:ING)?\\b[: ]+(.+)",
     "flags": "",
     "explanation": "The application logged a warning that may need attention.",
-    "sample": "WARN  config cache is stale, reloading from disk"
+    "likelyCauses": [
+      "The process reported a non-fatal problem.",
+      "A fallback or deprecated path was used."
+    ],
+    "suggestedNextStep": "Read the surrounding lines to decide whether the warning needs action.",
+    "sample": "WARN  config cache is stale, reloading from disk",
+    "confidence": 0.5
   }
 ]

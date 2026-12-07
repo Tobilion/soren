@@ -34,6 +34,9 @@ export function parseLogLine(raw: string, line: number): LogLine {
       title: 'No known pattern',
       severity: 'unknown',
       explanation: null,
+      likelyCauses: [],
+      suggestedNextStep: null,
+      confidence: 0,
     };
   }
   return {
@@ -43,6 +46,9 @@ export function parseLogLine(raw: string, line: number): LogLine {
     title: pattern.title,
     severity: pattern.severity,
     explanation: pattern.explanation,
+    likelyCauses: pattern.likelyCauses,
+    suggestedNextStep: pattern.suggestedNextStep,
+    confidence: pattern.confidence,
   };
 }
 
@@ -89,6 +95,9 @@ export function groupLogLines(lines: readonly LogLine[]): LogGroup[] {
       title: line.title,
       severity: line.severity,
       explanation: line.explanation,
+      likelyCauses: line.likelyCauses,
+      suggestedNextStep: line.suggestedNextStep,
+      confidence: line.confidence,
       message: line.raw.slice(0, MAX_MESSAGE_LENGTH),
       count: 1,
       firstLine: line.line,
@@ -97,30 +106,4 @@ export function groupLogLines(lines: readonly LogLine[]): LogGroup[] {
     });
   }
   return [...groups.values()];
-}
-
-/** Merges an appended batch into the groups already shown in the window. */
-export function mergeLogGroups(
-  existing: readonly LogGroup[],
-  appended: readonly LogGroup[],
-  limit = 2000,
-): LogGroup[] {
-  const merged = new Map<string, LogGroup>();
-  for (const group of existing) merged.set(group.key, group);
-  for (const group of appended) {
-    const current = merged.get(group.key);
-    if (!current) {
-      merged.set(group.key, group);
-      continue;
-    }
-    merged.set(group.key, {
-      ...current,
-      count: current.count + group.count,
-      lastLine: group.lastLine,
-      samples: [...current.samples, ...group.samples]
-        .filter((sample, index, list) => list.indexOf(sample) === index)
-        .slice(0, 3),
-    });
-  }
-  return [...merged.values()].slice(-limit);
 }

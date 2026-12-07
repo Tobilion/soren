@@ -6,7 +6,13 @@
     "regex": "EADDRINUSE",
     "flags": "",
     "explanation": "Another process already owns the port this server tried to bind.",
-    "sample": "Error: listen EADDRINUSE: address already in use :::3000"
+    "likelyCauses": [
+      "Another process already listens on the port.",
+      "A previous dev server did not stop."
+    ],
+    "suggestedNextStep": "Use the Port Manager to find and stop the listener, or start on another port.",
+    "sample": "Error: listen EADDRINUSE: address already in use :::3000",
+    "confidence": 0.9
   },
   {
     "id": "node-module-not-found",
@@ -15,7 +21,13 @@
     "regex": "Cannot find module '([^']+)'",
     "flags": "",
     "explanation": "A required package or local module is missing from the project.",
-    "sample": "Error: Cannot find module 'express'"
+    "likelyCauses": [
+      "The package is not installed.",
+      "The import path or workspace resolution is wrong."
+    ],
+    "suggestedNextStep": "Install dependencies and verify the import path, then restart with a clean module cache.",
+    "sample": "Error: Cannot find module 'express'",
+    "confidence": 0.9
   },
   {
     "id": "node-unhandled-rejection",
@@ -24,7 +36,13 @@
     "regex": "UnhandledPromiseRejection(?:Warning)?: (.+)",
     "flags": "",
     "explanation": "A promise failed and no rejection handler was attached.",
-    "sample": "UnhandledPromiseRejectionWarning: TypeError: Cannot read properties of undefined"
+    "likelyCauses": [
+      "A promise rejected without a catch handler.",
+      "An async event handler threw."
+    ],
+    "suggestedNextStep": "Find the first stack frame in the rejection and add a catch or a top-level handler.",
+    "sample": "UnhandledPromiseRejectionWarning: TypeError: Cannot read properties of undefined",
+    "confidence": 0.9
   },
   {
     "id": "node-heap-out-of-memory",
@@ -33,7 +51,13 @@
     "regex": "JavaScript heap out of memory",
     "flags": "",
     "explanation": "The Node process exceeded its heap limit and was terminated.",
-    "sample": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+    "likelyCauses": [
+      "The heap limit is too low for the build or data size.",
+      "A leak keeps objects alive across requests."
+    ],
+    "suggestedNextStep": "Capture a heap snapshot and raise --max-old-space-size only after checking growth.",
+    "sample": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+    "confidence": 0.9
   },
   {
     "id": "node-enospc",
@@ -42,7 +66,13 @@
     "regex": "ENOSPC: no space left on device",
     "flags": "",
     "explanation": "The disk or filesystem backing the build is full.",
-    "sample": "Error: ENOSPC: no space left on device, write"
+    "likelyCauses": [
+      "The disk or temp volume is full.",
+      "The build wrote more output than expected."
+    ],
+    "suggestedNextStep": "Free space and clear temp or build output, then rerun the build.",
+    "sample": "Error: ENOSPC: no space left on device, write",
+    "confidence": 0.9
   },
   {
     "id": "node-eacces",
@@ -51,7 +81,13 @@
     "regex": "EACCES: permission denied",
     "flags": "",
     "explanation": "The process tried to access a file or directory it may not use.",
-    "sample": "Error: EACCES: permission denied, open '/etc/ssl/private/key.pem'"
+    "likelyCauses": [
+      "The file or directory is not writable by the current user.",
+      "Antivirus or another process holds the file."
+    ],
+    "suggestedNextStep": "Fix permissions or close the holding process, then retry the operation.",
+    "sample": "Error: EACCES: permission denied, open '/etc/ssl/private/key.pem'",
+    "confidence": 0.9
   },
   {
     "id": "node-ts-error",
@@ -60,7 +96,13 @@
     "regex": "error TS\\d{4}: (.+)",
     "flags": "",
     "explanation": "The TypeScript compiler rejected the program.",
-    "sample": "src/index.ts(12,7): error TS2322: Type 'string' is not assignable to type 'number'."
+    "likelyCauses": [
+      "A value does not match the declared API.",
+      "A dependency changed its exported types."
+    ],
+    "suggestedNextStep": "Open the reported file and line and fix the type or update the dependency.",
+    "sample": "src/index.ts(12,7): error TS2322: Type 'string' is not assignable to type 'number'.",
+    "confidence": 0.9
   },
   {
     "id": "node-deprecation",
@@ -69,6 +111,12 @@
     "regex": "DeprecationWarning: (.+)",
     "flags": "",
     "explanation": "The runtime reports a deprecated API that will be removed later.",
-    "sample": "(node:4212) DeprecationWarning: The `punycode` module is deprecated."
+    "likelyCauses": [
+      "Code uses an API scheduled for removal.",
+      "A dependency calls the deprecated API."
+    ],
+    "suggestedNextStep": "Identify the caller from the warning and migrate to the documented replacement.",
+    "sample": "(node:4212) DeprecationWarning: The `punycode` module is deprecated.",
+    "confidence": 0.9
   }
 ]

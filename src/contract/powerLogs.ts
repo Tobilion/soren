@@ -28,6 +28,9 @@ export const LogLineSchema = z.object({
   title: z.string().min(1),
   severity: LogSeveritySchema,
   explanation: z.string().nullable(),
+  likelyCauses: z.array(z.string().max(400)).max(4),
+  suggestedNextStep: z.string().max(400).nullable(),
+  confidence: z.number().min(0).max(1),
 });
 export type LogLine = z.infer<typeof LogLineSchema>;
 
@@ -37,6 +40,9 @@ export const LogGroupSchema = z.object({
   title: z.string().min(1),
   severity: LogSeveritySchema,
   explanation: z.string().nullable(),
+  likelyCauses: z.array(z.string().max(400)).max(4),
+  suggestedNextStep: z.string().max(400).nullable(),
+  confidence: z.number().min(0).max(1),
   message: z.string().max(8192),
   count: z.number().int().positive(),
   firstLine: z.number().int().positive(),

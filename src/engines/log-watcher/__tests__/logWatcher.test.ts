@@ -62,11 +62,15 @@ describe('log patterns', () => {
     for (const pattern of LOG_PATTERNS) {
       pattern.regex.lastIndex = 0;
       expect(pattern.regex.test(pattern.sample), `${pattern.id} must match its sample`).toBe(true);
+      expect(pattern.likelyCauses.length, `${pattern.id} must list a cause`).toBeGreaterThan(0);
+      expect(pattern.suggestedNextStep.length, `${pattern.id} must suggest a step`).toBeGreaterThan(0);
+      expect(pattern.confidence, `${pattern.id} confidence`).toBeGreaterThan(0);
+      expect(pattern.confidence).toBeLessThanOrEqual(1);
     }
     expect(matchLogLine('GET /health 200 in 3ms')).toBeNull();
-    expect(matchLogLine('Error: listen EADDRINUSE: address already in use :::3000')?.id).toBe(
-      'node-eaddrinuse',
-    );
+    const inUse = matchLogLine('Error: listen EADDRINUSE: address already in use :::3000');
+    expect(inUse?.id).toBe('node-eaddrinuse');
+    expect(inUse?.suggestedNextStep).toContain('Port Manager');
     expect(matchLogLine("ModuleNotFoundError: No module named 'requests'")?.id).toBe(
       'python-module-not-found',
     );
@@ -102,6 +106,18 @@ describe('log parsing and grouping', () => {
     expect(groups[0]?.patternId).toBeNull();
     expect(groups[0]?.title).toBe('No known pattern');
     expect(groups[0]?.severity).toBe('unknown');
+    expect(groups[0]?.confidence).toBe(0);
+    expect(groups[0]?.likelyCauses).toEqual([]);
+    expect(groups[0]?.suggestedNextStep).toBeNull();
+  });
+
+  it('carries causes, the suggested step and rule confidence into each group', () => {
+    const groups = groupLogLines(
+      parseLogText('Error: listen EADDRINUSE: address already in use :::3000\n'),
+    );
+    expect(groups[0]?.likelyCauses.length).toBeGreaterThan(0);
+    expect(groups[0]?.suggestedNextStep).toContain('Port Manager');
+    expect(groups[0]?.confidence).toBeGreaterThan(0.5);
   });
 });
 
@@ -273,7 +289,7 @@ describe('logs service path guards', () => {
     const listed = await service.listFolder(dir);
     expect(listed.ok).toBe(true);
     if (listed.ok) {
-      expect(listed.files.map((entry) => entry.name)).toEqual(['app.log', 'notes.txt']);
+      expect(listed.files.map((entry) => entry.name).sort()).toEqual(['app.log', 'notes.txt']);
     }
     const refused = await service.listFolder(other);
     expect(refused.ok).toBe(false);
