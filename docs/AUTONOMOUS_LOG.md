@@ -527,8 +527,9 @@ scheduling code was changed.
 - Phase start tag: `phase-9-done` (`8bb9aaa`). Phase 10 commits: `ae23d77` (10a),
   `55be6cc` (10b), `957755c` (10c), `aa02ffd` (10d), `d517d51` (10e), `0dcb7d7`
   (boundary config), `eef0432` (log causes/next step/confidence), `4c7e405`
-  (tracked logs UI), `d8f90f5` (deferred chat intents).
-- `git diff --shortstat 8bb9aaa..HEAD`: 72 files changed, 7,272 insertions, 10
+  (tracked logs UI), `d8f90f5` (deferred chat intents), `5cb9402` (packaged
+  verification and Phase 10 docs).
+- `git diff --shortstat 8bb9aaa..HEAD`: 78 files changed, 7,870 insertions, 29
   deletions. Largest: `src/modules/logs/Window.tsx` 515, `src/modules/launcher/Window.tsx`
   490, `src/modules/secrets/Window.tsx` 367, `src/modules/ports/Window.tsx` 327,
   `src/engines/log-watcher/__tests__/logWatcher.test.ts` 314. The two Window files are
