@@ -520,3 +520,82 @@ scheduling code was changed.
   Recommendation: per-card flag.
 - **Deferred:** packaged CSV/TSV paste, a file-picker import (the dialog is paste-only), JSON
   import (StudyFlash does not export JSON), and hierarchy reconstruction from CSV/TSV.
+
+## Phase 10 - verdict: PASS WITH NOTED RISKS (zero blockers)
+
+### 10.1 Inventory
+- Phase start tag: `phase-9-done` (`8bb9aaa`). Phase 10 commits: `ae23d77` (10a),
+  `55be6cc` (10b), `957755c` (10c), `aa02ffd` (10d), `d517d51` (10e), `0dcb7d7`
+  (boundary config), `eef0432` (log causes/next step/confidence), `4c7e405`
+  (tracked logs UI), `d8f90f5` (deferred chat intents).
+- `git diff --shortstat 8bb9aaa..HEAD`: 72 files changed, 7,272 insertions, 10
+  deletions. Largest: `src/modules/logs/Window.tsx` 515, `src/modules/launcher/Window.tsx`
+  490, `src/modules/secrets/Window.tsx` 367, `src/modules/ports/Window.tsx` 327,
+  `src/engines/log-watcher/__tests__/logWatcher.test.ts` 314. The two Window files are
+  split candidates (see Decisions debt).
+
+### 10.2 Acceptance evidence (RAN)
+- **Scanner:** `npx vitest run src/engines/secret-scanner` passed 10 tests. The clean
+  fixture repo is `test/fixtures/secret-scan-clean` (added in `55be6cc`); the test
+  asserts **0 findings**. A planted AWS-format key yields exactly 1 finding, is masked
+  as `AKIA••••••••`, and is skipped when ignored, binary or oversized; UTF-16 is decoded.
+  IPC test asserts the response and logs carry counts/masks only. Packaged run:
+  `scanFindings: 1`, `secretsMasked: true`, `scanRawKeyInPayload: false`,
+  `secretLeaks: []`.
+- **Ports:** 10 tests passed, including protected processes (kernel, shell, Soren,
+  unknown), PID reuse by changed name and changed path, and a real dummy Node process
+  spawned by the test (inspect → kill). Packaged run used only a dummy listener owned
+  by the verifier: confirmation showed the PID and `node.exe` path, the kill succeeded,
+  and both PID and listener were gone.
+- **Logs:** 14 watcher tests passed, including rotation, truncation, polling fallback,
+  UTF-8/UTF-16, tail-only reads, ANSI stripping, grouped repeats, unknown-pattern
+  labelling, causes/next step/confidence, and timer shutdown. The 500 MB perf test
+  measured `size=500.0MB window=256KB read=2.8ms heapDelta=0.3MB` and deleted the file.
+  Packaged run opened the picked file with Ctrl+O, expanded the matched rule and
+  confidence, saw "No known pattern", appended a line and saw it streamed and explained.
+- **Launcher:** 13 tests passed (git parsing, missing git vs not-a-repo, no-commit repo,
+  editor detection/launch, IPC, pagination). Packaged run showed branch `main` and the
+  `e2e initial commit` subject, started the dev server through the Console engine, and
+  stopped it with the PID gone.
+- **Permissions:** 5 tests passed. Registration rejects a channel whose permission is
+  not declared; invocation is denied when the declared set does not contain it.
+- **States/keyboard:** each Window has loading (`Skeleton`), error (`ErrorState`),
+  empty (`EmptyState`) and populated branches; shortcuts are Ctrl+O / Ctrl+Shift+O /
+  Ctrl+R (logs), Ctrl+R (ports, launcher), Ctrl+Enter (secrets). The packaged Log
+  Watcher path was exercised by keyboard.
+- **Themes/suspension:** packaged run confirmed all four power windows render distinct
+  cream/graphite/midnight surfaces and restores the active theme. `logsRuntime` stops
+  the watcher and both timers on suspend; lifecycle `stopAll` also runs on quit.
+
+### 10.3 Universal gates (RAN)
+- Clean `rm -rf node_modules && npm ci`: exit 0.
+- `npm run lint`: exit 0 (tsc strict, ESLint, boundary check).
+- Boundary negative proof: adding `@/modules/console/Window` to the logs module made
+  `check-boundaries.mjs` exit 1 with a cross-module violation; reverting restored exit 0.
+- `npm test`: 87 files / 423 tests passed, 0 failed, 0 skipped. (`test:perf`: 6/6.)
+- Hardcoded/forbidden scans found no raw colours, fonts, z-index or data APIs in the
+  new module/engine files; time constants are engine timeouts, not animation values.
+- `src/vendor` diff from the phase start is empty. `FolderCard` caps files at 4 and
+  launcher pagination caps projects at 4 per page.
+- Packaged verification: `PACKAGED RENDER OK` against the installed
+  `%LOCALAPPDATA%\Programs\Soren\Soren.exe`; zero failed resources, exceptions or
+  console errors; `appExited`, `secondPidGone`, `secondListenerGone` all true.
+
+### 10.4 Packaged installer
+- `npm run dist`: exit 0, no `EBUSY`; NSIS installer
+  `release\Soren Setup 1.0.0.exe` (174,952,633 bytes).
+- Installed silently with `/S /D=C:\Users\tobil\AppData\Local\Programs\Soren`; shortcut
+  now targets that path; `Soren.exe` reports 1.0.0.
+- `SOREN_PACKAGED_EXE=... npm run verify:packaged` was run against the installed exe;
+  the new proof covers all four tools, the planted key, the dummy port kill and the
+  child-tree cleanup on quit.
+
+### 10.5 Known risks / NOT RUN
+- Launcher "notes link" from the prompt is not shipped (no project notes field; a new
+  validated IPC channel would be required). Recorded in Decisions.
+- Caller identity is not resolved per App; permission enforcement is declaration-level
+  because the renderer is one trusted bundle.
+- `docs/FOLDER_MAP.md` is still the Stage A tree and does not list Phase 7-10 files.
+- **NOT RUN in the packaged app:** 400px/ultra-wide resize of each power window,
+  storage-full during a baseline write, rapid double-click on Kill/Scan/Start, 10k-port
+  or 10k-finding lists, RTL/long-word rendering, and real VS Code launch.

@@ -36,7 +36,7 @@ See `docs/FOLDER_MAP.md` for the full tree:
 - `src/services/` — Service locator (`index.ts`), `*.types.ts`, `*.mock.ts`, and `mockControls/`.
 - `src/ui/` — Tokens, motion, icons, `DialGauge`, `FolderCard`, 16 primitives.
 - `src/shell/` — `Desk/`, `chrome/`, `layout/`, `Home/`, `CommandPalette/`, `Notifications/`, `shortcuts/`, `Splash/`, `theme/`.
-- `src/modules/` — 8 isolated Apps (`notes`, `reminders`, `network`, `console`, `flashcards`, `toolbox`, `focus`, `settings`).
+- `src/modules/` — 12 isolated Apps (`notes`, `reminders`, `network`, `console`, `flashcards`, `toolbox`, `focus`, `settings`, `logs`, `launcher`, `ports`, `secrets`).
 - `src/tools/` — 8 standalone Toolbox utilities (`calculator`, `unit-converter`, `json-tool`, `base64-url`, `regex-tester`, `color-picker`, `pomodoro`, `timer`).
 - `src/vendor/` — Vendored Appendix B components.
 

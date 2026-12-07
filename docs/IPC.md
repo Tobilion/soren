@@ -76,3 +76,31 @@ confirm handler re-checks both hashes, writes a `VACUUM INTO` backup under
 | `flashcards:import:pick` | renderer → main | `{}` | `Result<FlashcardsImportReport \| null>` (null = picker canceled) | `fs.read` | same |
 | `flashcards:import:confirm` | renderer → main | `{token: string (1-128)}` | `Result<FlashcardsImportResult>` | `fs.read`, `storage` | same |
 | `flashcards:import:cancel` | renderer → main | `{token: string (1-128)}` | `{canceled: boolean}` | `fs.read` | same |
+
+## Phase 10 power tool channels
+
+Each power App declares a least-privilege set in `src/contract/powerTools.ts`.
+`registerPowerToolIpc` refuses to register a channel whose required permission is
+not in that declaration, and the bridge re-checks the declared set per invocation.
+Log paths are readable only after the native picker selected the file or its parent
+folder; the secret scanner returns masked findings only.
+
+| Channel | Direction | Input | Response | Permission | Declared in |
+|---|---|---|---|---|---|
+| `power:logs:pickFile` | renderer → main | `{}` | `{canceled, path, name}` | `fs.read` | `src/contract/powerLogs.ts` |
+| `power:logs:pickFolder` | renderer → main | `{}` | `{canceled, path, name}` | `fs.read` | same |
+| `power:logs:listFolder` | renderer → main | `{folder}` | 200 recent log files or error | `fs.read` | same |
+| `power:logs:open` | renderer → main | `{path, maxLines?}` | tail snapshot or error | `fs.read` | same |
+| `power:logs:watchStart` | renderer → main | `{path}` | `{watchId}` or error | `fs.read` | same |
+| `power:logs:watchStop` | renderer → main | `{watchId}` | `{ok}` | `fs.read` | same |
+| `power:logs:event` | main → renderer | — | append or reset groups | none | same |
+| `power:launcher:gitStatus` | renderer → main | `{projectId}` | branch/dirty/ahead/behind/last commit | `fs.read` | `src/contract/powerLauncher.ts` |
+| `power:launcher:editorStatus` | renderer → main | `{}` | `{available}` | `process.spawn` | same |
+| `power:launcher:openEditor` | renderer → main | `{projectId}` | `{ok}` or error | `fs.read`, `process.spawn` | same |
+| `power:ports:list` | renderer → main | `{}` | listening ports with PIDs | `process.spawn` | `src/contract/powerPorts.ts` |
+| `power:ports:inspect` | renderer → main | `{pid}` | name, path, protected status | `process.spawn` | same |
+| `power:ports:kill` | renderer → main | `{pid, expectedName, expectedPath?}` | killed or typed refusal | `process.spawn` | same |
+| `power:secrets:scan` | renderer → main | `{projectId}` | masked findings | `fs.read` | `src/contract/powerSecrets.ts` |
+| `power:secrets:accept` | renderer → main | `{projectId, findingId}` | `{ok, acceptedCount}` | `fs.write` | same |
+| `power:secrets:reset` | renderer → main | `{projectId}` | `{ok, acceptedCount}` | `fs.write` | same |
+| `power:secrets:hook` | renderer → main | `{}` | generated hook text | none | same |

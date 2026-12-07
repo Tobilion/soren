@@ -8,7 +8,7 @@
 // Close other Soren instances first (single-instance lock).
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +39,27 @@ const studyFlashHashBefore = sha256File(studyFlashDb);
 
 function sha256File(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function findInTree(dir, needle) {
+  if (!fs.existsSync(dir)) return [];
+  const hits = [];
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.isFile()) {
+        try {
+          if (fs.readFileSync(full, 'utf8').includes(needle)) hits.push(full);
+        } catch {
+          // Binary or unreadable files cannot contain a plain-text key.
+        }
+      }
+    }
+  }
+  return hits;
 }
 
 function writeStudyFlashFixture(file) {
@@ -128,12 +149,73 @@ fs.writeFileSync(
 const pidFile = path.join(projectDir, 'soren-e2e.pid');
 const portFile = path.join(projectDir, 'soren-e2e.port');
 
+// Phase 10: the throwaway project becomes a git repo with one commit, one
+// runtime-generated fake AWS key in a tracked source file, and a log that the
+// committed .gitignore excludes. No real secret is ever written.
+const fakeAwsKey = `AKIA${randomBytes(8).toString('hex').toUpperCase()}`;
+const logFile = path.join(projectDir, 'app.log');
+fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+fs.writeFileSync(path.join(projectDir, '.gitignore'), '*.log\n');
+fs.writeFileSync(
+  path.join(projectDir, 'src', 'config.ts'),
+  `export const AWS_ACCESS_KEY_ID = '${fakeAwsKey}';\n`,
+);
+fs.writeFileSync(
+  logFile,
+  [
+    'Error: listen EADDRINUSE: address already in use :::3000',
+    'something odd happened',
+    '',
+  ].join('\n'),
+);
+const gitEnv = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Soren E2E',
+  GIT_AUTHOR_EMAIL: 'e2e@soren.invalid',
+  GIT_COMMITTER_NAME: 'Soren E2E',
+  GIT_COMMITTER_EMAIL: 'e2e@soren.invalid',
+};
+execFileSync('git', ['init'], { cwd: projectDir, env: gitEnv, stdio: 'ignore' });
+execFileSync('git', ['checkout', '-b', 'main'], { cwd: projectDir, env: gitEnv, stdio: 'ignore' });
+execFileSync(
+  'git',
+  ['add', '.gitignore', 'package.json', 'dev-server.js', 'src/config.ts'],
+  { cwd: projectDir, env: gitEnv, stdio: 'ignore' },
+);
+execFileSync('git', ['commit', '-m', 'e2e initial commit'], {
+  cwd: projectDir,
+  env: gitEnv,
+  stdio: 'ignore',
+});
+
+// Phase 10: a dummy listener owned by this verification script. The Port
+// Manager is only ever asked to stop this process, never a real service.
+const dummyScript = path.join(e2eRoot, 'dummy-server.js');
+const dummyPortFile = path.join(e2eRoot, 'dummy-port.txt');
+fs.writeFileSync(
+  dummyScript,
+  [
+    "const fs = require('node:fs');",
+    "const http = require('node:http');",
+    'const server = http.createServer((_req, res) => res.end("dummy"));',
+    "server.listen(0, '127.0.0.1', () => {",
+    '  fs.writeFileSync(process.argv[2], String(server.address().port));',
+    '});',
+    '',
+  ].join('\n'),
+);
+let dummyChild = spawn(process.execPath, [dummyScript, dummyPortFile], {
+  stdio: 'ignore',
+  windowsHide: true,
+});
+
 const child = spawn(exe, [`--remote-debugging-port=${port}`], {
   cwd: root,
   stdio: 'ignore',
   env: {
     ...process.env,
     SOREN_E2E_PICK_FOLDER: projectDir,
+    SOREN_E2E_PICK_LOG_FILE: logFile,
     SOREN_E2E_USER_DATA: userDataDir,
     SOREN_E2E_STUDYFLASH: studyFlashDb,
   },
@@ -145,6 +227,18 @@ function stopApp() {
       spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     } else {
       process.kill(-child.pid, 'SIGTERM');
+    }
+  } catch {
+    // Already gone.
+  }
+}
+
+function stopDummy() {
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/PID', String(dummyChild.pid), '/T', '/F'], { stdio: 'ignore' });
+    } else {
+      dummyChild.kill('SIGTERM');
     }
   } catch {
     // Already gone.
@@ -299,6 +393,41 @@ try {
     }
     return false;
   };
+
+  const openApp = async (appId, label) => {
+    const direct = await evaluate(`(() => {
+      const button = document.querySelector('button[data-dock-btn="true"][data-dock-key="app:${appId}"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    if (direct) return true;
+    await click('[data-testid="dock-overflow-btn"]');
+    await sleep(200);
+    return evaluate(`(() => {
+      const item = [...document.querySelectorAll('[data-testid="dock-overflow-popover"] button')]
+        .find((button) => (button.textContent || '').trim() === ${JSON.stringify(label)});
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+  };
+
+  const clickInApp = (appId, text) =>
+    evaluate(`(() => {
+      const root = document.querySelector('section[data-app-id="${appId}"]');
+      const button = root
+        ? [...root.querySelectorAll('button')].find((item) => (item.textContent || '').trim() === ${JSON.stringify(text)})
+        : null;
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+
+  const appText = (appId) =>
+    evaluate(
+      `document.querySelector('section[data-app-id="${appId}"]')?.innerText || ''`,
+    );
 
   await send('Runtime.enable');
   await send('Log.enable');
@@ -589,11 +718,7 @@ try {
   await sleep(450);
   const consoleRectAlways = await readConsoleRect();
 
-  const settingsOpened = await evaluate(`(() => {
-    const dock = document.querySelector('button[data-dock-btn="true"][data-dock-key="app:settings"]');
-    dock?.click();
-    return Boolean(dock);
-  })()`);
+  const settingsOpened = await openApp('settings', 'Settings');
   const settingsReady = await waitFor(
     `Boolean(document.querySelector('nav[aria-label="Settings sections"]'))`,
     10_000,
@@ -731,11 +856,7 @@ try {
   // Phase 9: open Flashcards, import the fixture through the real main-process
   // copy/dry-run/confirm path, then start a review and rate one card with the
   // keyboard. The throwaway userData database is checked after quit.
-  const flashcardsDock = await evaluate(`(() => {
-    const dock = document.querySelector('button[data-dock-btn="true"][data-dock-key="app:flashcards"]');
-    dock?.click();
-    return Boolean(dock);
-  })()`);
+  const flashcardsDock = await openApp('flashcards', 'Flashcards');
   const flashcardsOpen = await waitFor(
     `Boolean(document.querySelector('[data-testid="flashcards-window"]'))`,
     15_000,
@@ -902,6 +1023,241 @@ try {
     `document.documentElement.getAttribute('data-theme') === ${JSON.stringify(initialTheme)}`,
   );
 
+  // Phase 10: open every power tool in the packaged renderer, prove the log
+  // explainer and live tail, launch a dev server, scan the planted key, and
+  // stop only the dummy listener owned by this script.
+  const power = {};
+  power.logsDock = await openApp('logs', 'Log Watcher');
+  power.logsOpen = await waitFor(
+    `Boolean(document.querySelector('section[data-app-id="logs"]'))`,
+    15_000,
+  );
+  const logsFocused = await evaluate(`(() => {
+    const root = document.querySelector('section[data-app-id="logs"]');
+    const button = root
+      ? [...root.querySelectorAll('button')].find((item) => (item.textContent || '').trim() === 'Open file')
+      : null;
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button;
+  })()`);
+  if (logsFocused) {
+    for (const type of ['keyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key: 'o',
+        code: 'KeyO',
+        modifiers: 2,
+        windowsVirtualKeyCode: 79,
+        nativeVirtualKeyCode: 79,
+      });
+    }
+  }
+  power.logsKeyboardOpen = await waitFor(
+    `/address already in use/i.test(document.querySelector('section[data-app-id="logs"]')?.innerText || '')`,
+    15_000,
+  );
+  power.logsFallbackClicked = false;
+  if (!power.logsKeyboardOpen) {
+    power.logsFallbackClicked = await clickInApp('logs', 'Open file');
+    power.logsKeyboardOpen = await waitFor(
+      `/address already in use/i.test(document.querySelector('section[data-app-id="logs"]')?.innerText || '')`,
+      15_000,
+    );
+  }
+  const logsExpanded = await evaluate(`(() => {
+    const root = document.querySelector('section[data-app-id="logs"]');
+    const details = root ? [...root.querySelectorAll('details')] : [];
+    let opened = 0;
+    for (const entry of details) {
+      const summary = entry.querySelector('summary')?.innerText || '';
+      if (/Address already in use/i.test(summary) || /No known pattern/i.test(summary)) {
+        entry.open = true;
+        opened += 1;
+      }
+    }
+    return opened;
+  })()`);
+  await sleep(200);
+  let logsText = await appText('logs');
+  power.logsExpanded = logsExpanded >= 2;
+  power.logsExplained = /node-eaddrinuse/.test(logsText) && /rule confidence/i.test(logsText);
+  power.logsUnknown = /No known pattern/.test(logsText);
+  fs.appendFileSync(logFile, "ModuleNotFoundError: No module named 'requests'\n");
+  power.logsAppended = await waitFor(
+    `/No module named/.test(document.querySelector('section[data-app-id="logs"]')?.innerText || '')`,
+    10_000,
+  );
+  power.logsAppendExplained = await evaluate(`(() => {
+    const root = document.querySelector('section[data-app-id="logs"]');
+    const details = root
+      ? [...root.querySelectorAll('details')].find((entry) =>
+          /No module named/i.test(entry.querySelector('summary')?.innerText || ''),
+        )
+      : null;
+    if (!details) return false;
+    details.open = true;
+    return true;
+  })()`);
+  await sleep(200);
+  logsText = await appText('logs');
+  power.logsAppendVisible = /No module named/.test(logsText);
+  power.logsAppendRule = /python-module-not-found/.test(logsText) && /rule confidence/i.test(logsText);
+
+  power.launcherDock = await openApp('launcher', 'Project Launcher');
+  power.launcherOpen = await waitFor(
+    `Boolean(document.querySelector('section[data-app-id="launcher"]'))`,
+    15_000,
+  );
+  power.launcherGit = await waitFor(
+    `/e2e initial commit/.test(document.querySelector('section[data-app-id="launcher"]')?.innerText || '')`,
+    20_000,
+  );
+  const launcherText = await appText('launcher');
+  power.launcherCard = /branch/.test(launcherText) && /main/.test(launcherText) &&
+    /e2e initial commit/.test(launcherText);
+  if (fs.existsSync(pidFile)) fs.rmSync(pidFile);
+  if (fs.existsSync(portFile)) fs.rmSync(portFile);
+  power.launcherStartClicked = await clickInApp('launcher', 'Start dev');
+  power.launcherRunning = await waitFor(
+    `/dev server running/.test(document.querySelector('section[data-app-id="launcher"]')?.innerText || '')`,
+    20_000,
+  );
+  power.launcherPid = Number((await waitForFile(pidFile, 15_000)) ?? 0);
+  power.launcherStopClicked = await clickInApp('launcher', 'Stop dev');
+  power.launcherStopped = await waitFor(
+    `/dev server stopped/.test(document.querySelector('section[data-app-id="launcher"]')?.innerText || '')`,
+    15_000,
+  );
+  await sleep(500);
+  power.launcherPidGone = power.launcherPid > 0 && !isAlive(power.launcherPid);
+
+  power.secretsDock = await openApp('secrets', 'Secret Scanner');
+  power.secretsOpen = await waitFor(
+    `Boolean(document.querySelector('section[data-app-id="secrets"]'))`,
+    15_000,
+  );
+  power.secretsReady = await waitFor(
+    `Boolean(document.querySelector('section[data-app-id="secrets"] select option'))`,
+    15_000,
+  );
+  power.secretsScanClicked = await clickInApp('secrets', 'Scan');
+  power.secretsScanned = await waitFor(
+    `/finding|No secrets found/i.test(document.querySelector('section[data-app-id="secrets"]')?.innerText || '')`,
+    30_000,
+  );
+  const secretsText = await appText('secrets');
+  const maskedKey = `${fakeAwsKey.slice(0, 4)}${'•'.repeat(8)}`;
+  power.secretsMasked = secretsText.includes(maskedKey);
+  power.secretsFullKeyVisible = secretsText.includes(fakeAwsKey);
+  const directScan = await evaluate(
+    `window.soren.invoke('power:secrets:scan', { projectId: ${JSON.stringify(projectId)} })`,
+  );
+  power.scanFindings = directScan?.scan?.findings?.length ?? -1;
+  power.scanRawKeyInPayload = JSON.stringify(directScan).includes(fakeAwsKey);
+  power.scanMaskedInPayload = JSON.stringify(directScan).includes(maskedKey);
+
+  const dummyPort = Number((await waitForFile(dummyPortFile, 15_000)) ?? 0);
+  power.dummyPort = dummyPort;
+  power.portsDock = await openApp('ports', 'Port Manager');
+  power.portsOpen = await waitFor(
+    `Boolean(document.querySelector('section[data-app-id="ports"]'))`,
+    15_000,
+  );
+  power.portsLoaded = await waitFor(
+    `/listening/i.test(document.querySelector('section[data-app-id="ports"]')?.innerText || '')`,
+    20_000,
+  );
+  power.portsFilterSet = await evaluate(`(() => {
+    const root = document.querySelector('section[data-app-id="ports"]');
+    const input = root?.querySelector('input');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(String(dummyPort))});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  power.portsRow = await waitFor(
+    `((document.querySelector('section[data-app-id="ports"]')?.innerText) || '').includes(${JSON.stringify(String(dummyPort))})`,
+    10_000,
+  );
+  power.portsStopClicked = await evaluate(`(() => {
+    const root = document.querySelector('section[data-app-id="ports"]');
+    const button = root
+      ? [...root.querySelectorAll('button')].find((item) => (item.getAttribute('aria-label') || '').endsWith('on port ${dummyPort}'))
+      : null;
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  power.portsDialog = await waitFor(
+    `(() => {
+      const button = [...document.querySelectorAll('button')].find((item) => (item.textContent || '').trim() === 'Stop process');
+      return Boolean(button);
+    })()`,
+    15_000,
+  );
+  await sleep(500);
+  const portDialog = JSON.parse(
+    await evaluate(`JSON.stringify((() => {
+      const button = [...document.querySelectorAll('button')].find((item) => (item.textContent || '').trim() === 'Stop process');
+      return {
+        text: (document.body.innerText || '').slice(-1200),
+        disabled: button ? button.disabled : null,
+      };
+    })())`),
+  );
+  power.portsConfirmShowsPid = portDialog.text.includes(String(dummyChild.pid));
+  power.portsConfirmShowsPath = /node\.exe/i.test(portDialog.text);
+  power.portsConfirmEnabled = portDialog.disabled === false;
+  if (power.portsConfirmEnabled) {
+    await evaluate(`(() => {
+      const button = [...document.querySelectorAll('button')].find((item) => (item.textContent || '').trim() === 'Stop process');
+      button?.click();
+      return Boolean(button);
+    })()`);
+  }
+  for (let attempt = 0; attempt < 50 && isAlive(dummyChild.pid); attempt += 1) await sleep(200);
+  power.portsPidGone = !isAlive(dummyChild.pid);
+  power.portsListenerGone = dummyPort
+    ? await waitForListener(dummyChild.pid, dummyPort, false, 10_000)
+    : false;
+
+  power.themes = [];
+  for (const themeId of ['cream', 'graphite', 'midnight']) {
+    await evaluate(`document.documentElement.setAttribute('data-theme', '${themeId}')`);
+    await sleep(150);
+    power.themes.push(
+      await evaluate(`(() => {
+        const ids = ['logs', 'launcher', 'secrets', 'ports'];
+        return {
+          theme: document.documentElement.getAttribute('data-theme') || '',
+          windows: ids.map((id) => {
+            const root = document.querySelector('section[data-app-id="' + id + '"]');
+            let bg = '';
+            if (root) {
+              for (const node of [root, ...root.querySelectorAll('*')]) {
+                const value = getComputedStyle(node).backgroundColor;
+                if (value && value !== 'rgba(0, 0, 0, 0)') {
+                  bg = value;
+                  break;
+                }
+              }
+            }
+            return { id, visible: Boolean(root && root.getBoundingClientRect().width > 0), bg };
+          }),
+        };
+      })()`),
+    );
+  }
+  await evaluate(
+    `document.documentElement.setAttribute('data-theme', ${JSON.stringify(initialTheme)})`,
+  );
+  await sleep(100);
+  power.themesRestored = await evaluate(
+    `document.documentElement.getAttribute('data-theme') === ${JSON.stringify(initialTheme)}`,
+  );
+
   // Start again, then quit Soren gracefully and prove the child tree is gone.
   if (fs.existsSync(pidFile)) fs.rmSync(pidFile);
   if (fs.existsSync(portFile)) fs.rmSync(portFile);
@@ -932,6 +1288,7 @@ try {
   const listenersAfterQuit = listeningFor(tree);
 
   const studyFlashHashAfter = sha256File(studyFlashDb);
+  power.secretLeaks = findInTree(userDataDir, fakeAwsKey);
   const sorenDbFile = path.join(userDataDir, 'storage', 'soren.db');
   const storedFlashcards = fs.existsSync(sorenDbFile) ? readFlashcardsCounts(sorenDbFile) : null;
   const backupDir = path.join(userDataDir, 'storage', 'backups');
@@ -1046,7 +1403,7 @@ try {
   };
   console.log(
     JSON.stringify(
-      { exe, dom, network, consoleUi, consoleRun, flashcards, failedResources, exceptions, consoleErrors },
+      { exe, dom, network, consoleUi, consoleRun, flashcards, power, failedResources, exceptions, consoleErrors },
       null,
       2,
     ),
@@ -1200,6 +1557,62 @@ try {
     }
   }
   if (flashcards.backups < 1) problems.push('Pre-import backup was not written');
+  if (!power.logsDock || !power.logsOpen) problems.push('Log Watcher window did not open');
+  if (!power.logsKeyboardOpen) problems.push('Log Watcher did not open the picked file');
+  if (!power.logsExpanded || !power.logsExplained) {
+    problems.push('Log Watcher did not show the matched rule and confidence');
+  }
+  if (!power.logsUnknown) problems.push('Log Watcher did not label the unknown line');
+  if (!power.logsAppended || !power.logsAppendVisible || !power.logsAppendRule) {
+    problems.push('Log Watcher did not stream and explain an appended line');
+  }
+  if (!power.launcherDock || !power.launcherOpen) problems.push('Project Launcher window did not open');
+  if (!power.launcherGit || !power.launcherCard) {
+    problems.push('Project Launcher did not show git branch and commit');
+  }
+  if (!power.launcherStartClicked || !power.launcherRunning || !power.launcherPid) {
+    problems.push('Project Launcher did not start the dev server');
+  }
+  if (!power.launcherStopped || !power.launcherPidGone) {
+    problems.push('Project Launcher dev server did not stop');
+  }
+  if (!power.secretsDock || !power.secretsOpen || !power.secretsReady) {
+    problems.push('Secret Scanner window did not open');
+  }
+  if (!power.secretsScanned) problems.push('Secret Scanner did not finish a scan');
+  if (!power.secretsMasked || power.secretsFullKeyVisible) {
+    problems.push('Secret Scanner did not mask the planted key in the UI');
+  }
+  if (power.scanFindings < 1) problems.push('Secret Scanner returned no finding for the planted key');
+  if (power.scanRawKeyInPayload || !power.scanMaskedInPayload) {
+    problems.push('Secret Scanner IPC payload contained the raw key or omitted the mask');
+  }
+  if (power.secretLeaks.length > 0) {
+    problems.push(`Planted key leaked into userData: ${power.secretLeaks.join(', ')}`);
+  }
+  if (!power.portsDock || !power.portsOpen || !power.portsLoaded) {
+    problems.push('Port Manager window did not open');
+  }
+  if (!power.portsFilterSet || !power.portsRow || !power.portsStopClicked || !power.portsDialog) {
+    problems.push('Port Manager did not expose the dummy listener confirmation');
+  }
+  if (!power.portsConfirmShowsPid || !power.portsConfirmShowsPath) {
+    problems.push('Port Manager confirmation did not show the dummy name/PID/path');
+  }
+  if (!power.portsConfirmEnabled) problems.push('Port Manager confirmation was disabled');
+  if (!power.portsPidGone || !power.portsListenerGone) {
+    problems.push('Port Manager did not stop the dummy listener');
+  }
+  const themeWindows = ['logs', 'launcher', 'secrets', 'ports'];
+  const themesRendered =
+    power.themes.length === 3 &&
+    power.themes.every((entry) => entry.windows.every((win) => win.visible && win.bg));
+  const themeSurfacesDistinct = themeWindows.every(
+    (id) => new Set(power.themes.map((entry) => entry.windows.find((win) => win.id === id)?.bg)).size === 3,
+  );
+  if (!themesRendered || !themeSurfacesDistinct || !power.themesRestored) {
+    problems.push('Power tool windows did not render all three theme surfaces');
+  }
   if (!runningAgain || !secondPid) problems.push('Second dev-server run did not start');
   if (!secondListener) problems.push(`Second dev server ${secondPid} did not listen`);
   if (!appExited) problems.push('Soren did not exit after Browser.close');
@@ -1226,5 +1639,6 @@ try {
 } finally {
   if (socket && socket.readyState === WebSocket.OPEN) socket.close();
   if (!gracefulClose || isAlive(child.pid)) stopApp();
+  stopDummy();
   fs.rmSync(e2eRoot, { recursive: true, force: true });
 }

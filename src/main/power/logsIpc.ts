@@ -71,9 +71,16 @@ export function createLogsService(deps: LogsServiceDeps = {}): LogsService {
   const watches = new Map<string, LogWatcher>();
   let counter = 0;
 
+  // The packaged verification run supplies fixed paths because it cannot drive a
+  // native dialog. Normal launches never set these variables.
+  const automatedFile = process.env.SOREN_E2E_PICK_LOG_FILE;
+  const automatedFolder = process.env.SOREN_E2E_PICK_LOG_FOLDER;
+
   const pick =
     deps.pick ??
     (async (kind: 'file' | 'folder') => {
+      const automated = kind === 'file' ? automatedFile : automatedFolder;
+      if (automated) return { canceled: false, filePaths: [automated] };
       const options: Electron.OpenDialogOptions = {
         title: kind === 'file' ? 'Open log file' : 'Open log folder',
         properties: kind === 'file' ? ['openFile'] : ['openDirectory'],

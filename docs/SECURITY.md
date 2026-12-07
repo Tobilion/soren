@@ -2,12 +2,19 @@
 
 Consolidates what is enforced and what is advisory at the IPC boundary.
 
-## Per-App permissions are advisory today
+## Per-App permissions are declaration-enforced, not caller-isolated
 
-`registerIpcHandlers` (Phase 6b/6c) applies one permission set per channel
-(`new Set(['storage'])` in `src/main/storage/electronStorageIpc.ts`). Resolving
-`AppDefinition.manifest.permissions` per caller is planned for Phase 6g; until
-then any renderer that can reach the channel may invoke it.
+`registerIpcHandlers` (Phase 6b/6c) applies one permission set per channel. Phase
+10 adds `registerPowerToolIpc`, which refuses to register a channel unless the
+tool's declaration in `src/contract/powerTools.ts` contains every required
+permission, and the bridge re-checks that declared set on each invocation. An
+undeclared action therefore has no handler and a mismatched set is denied.
+
+The renderer is still one trusted bundle, so the bridge cannot distinguish which
+App is calling: a channel registered by one tool is reachable by renderer code
+from another App. Resolving `AppDefinition.manifest.permissions` per caller
+remains future work. The real protection for file and process actions is the
+per-tool declaration plus the picker allow-lists and confirmation flow.
 
 ## What is the real boundary today (Phase 6c)
 

@@ -328,3 +328,47 @@ A custom frameless title bar (drag region, window controls, in-app menu) was def
   gitignored. Fixing `npm run dist` remains debt.
 - **Deferred:** packaged CSV/TSV paste, file-picker import, JSON import, and hierarchy
   reconstruction from CSV/TSV.
+
+## Phase 10 - power tools
+
+- **Four separate Apps:** `logs`, `launcher`, `ports` and `secrets` are registered
+  Apps, not Toolbox tools, so each has its own least-privilege manifest and window.
+  The Dock now overflows; verification opens overflow items by label.
+- **Permissions:** `POWER_TOOL_PERMISSIONS` is the single declaration used by the
+  manifests and `registerPowerToolIpc`. Registration fails when a channel needs a
+  permission the tool did not declare; invocation re-checks the declared set.
+  Caller identity is still not resolved per App (one trusted renderer), recorded in
+  `docs/SECURITY.md`.
+- **Secrets:** format rules plus entropy with allow-lists; `.gitignore`, binary,
+  lockfile and size caps; masked findings only; baselines store fingerprints, not
+  values; the pre-push hook is generated and shown, never installed. The clean
+  fixture repo is `test/fixtures/secret-scan-clean` (added in `55be6cc`).
+- **Logs:** `fs.watch` plus polling; rotation and truncation reset; UTF-8/UTF-16
+  tail reads; 50 patterns with causes, next step and rule confidence; unknown lines
+  say "No known pattern". `logsRuntime` stops the main watcher and every timer while
+  the App is suspended. Paths are readable only after the picker selected the file
+  or its parent folder.
+- **Ports:** `netstat -ano` + `tasklist` with no admin; protected-process list;
+  confirmation shows name/PID/path; kill re-checks name and path to defeat PID
+  reuse and refuses when the path is unavailable. Tests kill only a dummy Node
+  process the test spawned.
+- **Launcher:** fixed read-only git arguments, missing-git and not-a-repo handling,
+  editor detection through `where code`, and dev-server start through the existing
+  Console run channel (12-hour timeout, same safety gates and quit cleanup).
+  `FolderCard` caps card files at 4 and the page size is 4 projects.
+- **Deferred:** the prompt's launcher "notes link" is not shipped. The project model
+  has no notes field, and opening an arbitrary project file would need a new
+  path-validated IPC channel. Target a later launcher polish pass.
+- **Deferred Console chat intents:** git status/recent commits/what changed, file
+  find/read/open and tool intents stay in `docs/audit/console-chat-PARITY.md` with
+  Phase 11/12 targets because the Console matcher cannot reuse the main-process git
+  service without a new cross-process route.
+- **Debt / deferred (Phase 10 audit):**
+  - `src/modules/logs/Window.tsx` (515 lines) and `src/modules/launcher/Window.tsx`
+    (490 lines) exceed the ~400-line guideline; split list/explain and card/menu
+    subcomponents in a later refactor.
+  - `docs/FOLDER_MAP.md` is still the Stage A tree and does not list Phase 7-10
+    files. It needs one regeneration pass rather than per-phase edits.
+  - The packaged verification gained `SOREN_E2E_PICK_LOG_FILE` /
+    `SOREN_E2E_PICK_LOG_FOLDER` so it can exercise the picker path headlessly. They
+    are only read in `createLogsService` and are never set in normal launches.
