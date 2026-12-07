@@ -12,6 +12,10 @@ const MODULE_IDS = [
   'toolbox',
   'focus',
   'settings',
+  'secrets',
+  'ports',
+  'logs',
+  'launcher',
 ];
 const COMING_PHASE_ALLOWLIST = new Set([
   'src/modules/settings/StubPage.tsx',

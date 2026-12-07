@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
-const moduleIds = ['notes', 'reminders', 'network', 'console', 'flashcards', 'toolbox', 'focus', 'settings'];
+const moduleIds = ['notes', 'reminders', 'network', 'console', 'flashcards', 'toolbox', 'focus', 'settings', 'secrets', 'ports', 'logs', 'launcher'];
 
 const moduleBoundaryConfigs = moduleIds.map((mod) => ({
   files: [`src/modules/${mod}/**/*.ts`, `src/modules/${mod}/**/*.tsx`],
