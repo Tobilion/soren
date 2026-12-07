@@ -25,7 +25,7 @@ battery test (`src/engines/project-console/__tests__/lpcBatteryPort.test.ts`) re
 | List registered projects | Project list/tabs | ported | Console project chips; `getProjects` |
 | Automatic discovery of `~/Desktop/Projects` | `projectDiscovery.js`, default root | deferred (native picker is the trust boundary; no auto-scan) | Auto-scanning arbitrary folders is a larger trust/permission decision |
 | `console.config.json` trigger/action entries | Per-project command registry | deferred (config editor and config-driven matching are not part of 8h) | Deterministic grammar covers the command set |
-| `console.tools.json` tool registry | Per-project tool definitions | deferred (tool intents are not part of 8h) | No tool-call loop in the chat yet |
+| `console.tools.json` tool registry | Per-project tool definitions | deferred (Phase 11 target; tool intents are not part of 8h) | No tool-call loop in the chat yet |
 | Project attributes: docs, entry points, codebase index, memory | `projectMemory.js`, `codebaseIndexer.js` | deferred (knowledge/index pipeline is not ported) | Chat answers do not claim project knowledge |
 | Active project, tabs, display name | `tabWorkspaces`, `set_display_name` | deferred (Soren uses window/project chips, not LPC tabs) | No LPC workspace model in Soren |
 | Project context handoff from AskBar | "Open in Console" | ported | `console.openCommand` event + `getLastConsoleHandoff` |
@@ -55,9 +55,9 @@ for the 8h chat contract.
 |---|---|---|---|
 | Project knowledge | overview, how to run, commands, readme, architecture, ask documents | deferred (knowledge/index pipeline not ported) | Requires project docs parsing and codebase indexing |
 | Project context | dev-server status, test context, entry point, config, structure, file count, recent activity, running processes, scan servers, file relations | deferred (context queries are not part of the 8h command set) | Some overlap with Network/git status, but no LPC context engine |
-| File tools | find, read, create, append, open file, copy path, reveal, open in Explorer/Terminal/VSCode/Cursor, open with | deferred (file-mutation/open flows are outside 8h) | Needs the LPC tool gate and editor integration |
+| File tools | find, read, create, append, open file, copy path, reveal, open in Explorer/Terminal/VSCode/Cursor, open with | deferred (Phase 11 target; file-mutation and open flows are outside 8h) | Needs the LPC tool gate and editor integration |
 | Code search | semantic code search | deferred (no embedding model in Soren) | Semantic matcher is intentionally absent |
-| Git read helpers | fetch, ahead/behind, list/create tags, list stashes, remote info | deferred (only `git status` is in the deterministic set) | Network/git write flows need their own confirmation design |
+| Git read helpers | fetch, ahead/behind, list/create tags, list stashes, remote info, recent commits, what changed | deferred (Phase 11 target; Phase 10 launcher reads branch/dirty/ahead-behind/last commit, but the Console chat has no route to those services) | Only `git status` is in the deterministic chat set; extending it needs a Console-to-main git route |
 | Git write helpers | add, commit, commit+push, pull, push, init, remote add, ignore add | deferred (high-risk git mutations are not part of 8h) | Checkpoint/confirm UX exists, but the intents are not wired |
 | Checkpoint | `project.workflow.checkpoint` | ported | Main creates a checkpoint before high-risk runs; manual checkpoint service exists |
 | Open site / HTML / GitHub page | `project.action.*` | deferred (browser-open actions are not in 8h) | No URL-safety flow in the chat |
@@ -238,6 +238,20 @@ Deferred items fall into five groups:
 5. **NetPulse UI additions** (server labels, outage cause typing, skipped cycles,
    internal-error details, loss/jitter charts, custom ranges, CSV export). Reason: not
    required for the chat skills; the underlying data exists where noted.
+
+### 9.1 Phase 10 addendum (deferred chat intents)
+
+Phase 10 reviewed the deferred chat intents against its new services. None was added:
+the Console engine runs behind its own utility-process route, while the Phase 10 git
+runner (`src/engines/launcher/gitStatus.ts`) and editor launcher are main-process-only.
+Wiring them into chat would add a new engine-to-main route rather than reuse the existing
+Console safety path, so they stay deferred with explicit targets:
+
+| Intent group | Target | Reuse condition |
+|---|---|---|
+| Git status, recent commits, what changed | Phase 11 | Add one read-only Console-to-main route over `readGitStatus`; no shell and no write commands. |
+| File find/read/open and open-in-editor | Phase 11 | Reuse the launcher editor probe plus the existing tool gate; file mutation needs its own confirmation design. |
+| Tool intents / `console.tools.json` | Phase 12 | Requires a tool-call loop and per-tool permission declaration, not a matcher tweak. |
 
 ## 10. Verification references
 
